@@ -31,6 +31,7 @@ function render(){
  $('#stats').innerHTML=I('blocks')+Object.keys(project.flows).length+(Object.keys(project.flows).length===1?' package':' packages')+' enabled <span>·</span> '+I('terminal')+cmds().length+(cmds().length===1?' command':' commands')
  $('#tabs').innerHTML=['Packages','Commands','Source code'].map((n,i)=>'<button class="'+(view===n?'active':'')+'" onclick="view=this.textContent;render()">'+I(['blocks','terminal','code-xml'][i])+n+'</button>').join('')
  $('#tools').hidden=view!=='Packages'
+ $('#compact').textContent=$('#grid').classList.contains('dense')?'Card view':'Compact view'
  $('#filters').innerHTML=[...new Set(['All packages','Enabled',...catalog.map(d=>d.group)])].map(g=>'<button class="'+(category===g?'chosen':'')+'" onclick="category=this.textContent;render()">'+esc(g)+'</button>').join('')
  grid()
 }
