@@ -104,5 +104,41 @@ return m.react('👎')
     return i.editReply(payload(p.message))
   }
 }
+,
+{
+ key:'avatar',name:'Avatar',group:'Utilities',description:'Show your Discord profile picture.',action:'Avatar',event:'',permission:'',icon:'zap',color:'#f2eb16',
+ defaults:{cmd:'avatar',target:'',message:'',extras:[],embed:false},
+ async run({i,member}){await i.editReply(member.user.displayAvatarURL({size:1024}))}
+}
+,
+{
+ key:'ping',name:'Ping',group:'Utilities',description:'Check the bot’s connection latency.',action:'Ping',event:'',permission:'',icon:'zap',color:'#f2eb16',
+ defaults:{cmd:'ping',target:'',message:'',extras:[],embed:false},
+ async run({i,member}){await i.editReply('Pong! '+(Date.now()-i.createdTimestamp)+' ms')}
+}
+,
+{
+ key:'roll',name:'Dice Roll',group:'Fun',description:'Roll a random number from 1 to 6.',action:'Dice Roll',event:'',permission:'',icon:'zap',color:'#f2eb16',
+ defaults:{cmd:'roll',target:'',message:'',extras:[],embed:false},
+ async run({i,member}){await i.editReply('🎲 You rolled '+(1+Math.floor(Math.random()*6)))}
+}
+,
+{
+ key:'flip',name:'Coin Flip',group:'Fun',description:'Settle a debate with heads or tails.',action:'Coin Flip',event:'',permission:'',icon:'zap',color:'#f2eb16',
+ defaults:{cmd:'flip',target:'',message:'',extras:[],embed:false},
+ async run({i,member}){await i.editReply(Math.random()<.5?'Heads!':'Tails!')}
+}
+,
+{
+ key:'user',name:'User Info',group:'Utilities',description:'Display account and join dates.',action:'User Info',event:'',permission:'',icon:'zap',color:'#f2eb16',
+ defaults:{cmd:'user',target:'',message:'',extras:[],embed:false},
+ async run({i,member}){await i.editReply('Account created '+member.user.createdAt.toDateString()+' • Joined '+member.joinedAt.toDateString())}
+}
+,
+{
+ key:'nickname',name:'Nickname',group:'Community',description:'Reset your server nickname.',action:'Nickname',event:'',permission:'',icon:'zap',color:'#f2eb16',
+ defaults:{cmd:'nickname',target:'',message:'',extras:[],embed:false},
+ async run({i,member}){await member.setNickname(null); await i.editReply('Nickname reset.')}
+}
 
 ]
