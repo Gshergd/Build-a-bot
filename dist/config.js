@@ -1,2 +1,1 @@
-// Discord application ID (public). Register the exact page URL as an OAuth redirect.
-window.DISCORD_CLIENT_ID = ""
+window.DISCORD_CLIENT_ID="1587025126099124316"
