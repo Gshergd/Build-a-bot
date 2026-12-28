@@ -1,6 +1,37 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Discord Bot Builder | The Secretary</title>
-<link rel="stylesheet" href="style.css?v=studio8"><link rel="icon" href="https://gshergd.github.io/site-assets/favicon.png"><link rel="stylesheet" href="studio.css?v=8"></head>
-<body data-page="index"><header><div class="wrap"><a href="https://thesecretary.xyz/" class="brand"><img src="https://gshergd.github.io/site-assets/favicon.png" alt="" onerror="this.style.display='none'">The <b>Secretary</b></a><nav><a href="index.html" class="here">Home</a><a href="packages.html" class="">Package library</a><a href="studio.html" class="">My bot</a></nav><span class="grow"></span><button id="login"></button></div></header><main class="wrap"><section class="launch"><div><div class="kicker"><u></u> DISCORD BOT BUILDER</div><h1>Build your own<br><b>Discord bot.</b></h1><p>Pick your packages, customize every command, and take the code anywhere. You choose where your bot runs.</p><div class="cta"><a class="primary" href="packages.html">Build it <span>→</span></a><button class="outline" onclick="help()">How it works</button></div></div><div class="stage"><div id="demo"></div><div id="demos"></div></div></section>
-<section class="featured"><div class="line"><h2>Explore packages<span>.</span></h2><a href="packages.html">View all packages →</a></div><div id="features"></div></section></main><div hidden><input id="search"><button id="project"></button><button id="export"></button><small id="saved"></small></div><dialog></dialog><div id="toast" role="status"></div>
-<script src="zip.js?v=studio8"></script><script src="icons.js?v=studio8"></script><script src="packages/index.js?v=studio8"></script><script src="generator.js?v=studio8"></script><script src="app.js?v=studio9"></script></body></html>
+<link rel="stylesheet" href="style.css?v=studio8"><link rel="icon" href="https://gshergd.github.io/site-assets/favicon.png"><link rel="stylesheet" href="studio.css?v=8"><link rel="stylesheet" href="universal.css?v=12"></head>
+<body data-page="index"><header class="site-header">
+            <div class="container nav-shell" id="site-nav">
+                <a class="brand" href="index.html" aria-label="The Secretary home">
+                    <img src="https://gshergd.github.io/site-assets/favicon.png" alt="" />
+                    <span>The <em>Secretary</em></span>
+                </a>
+
+                <nav class="nav-links" id="primary-nav" aria-label="Primary navigation"><a class="active" href="index.html">Home</a><a href="packages.html">Package library</a><a href="studio.html">My bot</a><a href="https://docs.thesecretary.xyz">Docs</a></nav>
+
+                <div class="nav-actions">
+                    <button id="login" class="button button-primary button-small"></button>
+                </div>
+
+                <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open navigation">
+                    <span></span><span></span><span></span>
+                </button>
+            </div>
+        </header><main class="wrap"><section class="launch rd-hero"><div class="rd-hero-copy"><div class="rd-overline"><span class="rd-overline-mark"></span> THE SECRETARY <span class="rd-overline-sep">/</span> BOT BUILDER</div><h1>Build your<br>own <em>Discord</em><br>bot.</h1><p>Welcome new members, moderate a busy server, or run game night. Pick the commands you need and download your bot’s complete source code.</p><div class="rd-actions"><a class="rd-button rd-button-primary" href="packages.html">Build it <span>↗</span></a><button class="rd-link" onclick="help()">How it works <span>↗</span></button></div></div><div class="stage"><div id="demo"></div><div id="demos"></div></div></section>
+<section class="featured reveal"><div class="line"><h2>Explore packages<span>.</span></h2><a href="packages.html">View all packages →</a></div><div id="features"></div></section><section class="showcase reveal"><div><div class="rd-overline"><span class="rd-overline-mark"></span> BOT RECIPES</div><h2>One bot.<br><em>Your mix.</em></h2><p>Choose a server type to see how packages work together. Use these combinations as a starting point or mix your own.</p><div id="recipes"></div></div><div><div id="example"></div><div id="bundle"></div></div></section>
+<section class="steps reveal"><div class="rd-overline"><span class="rd-overline-mark"></span> FROM SETUP TO LAUNCH</div><h2>How it works<em>.</em></h2><div><article><b>01 / INSTALL</b><h3>Choose your packages</h3><p>Start with a welcome message or add moderation, polls, and your own slash commands. Each package can be removed later.</p></article><article><b>02 / CONFIGURE</b><h3>Make it sound like you</h3><p>Pick channels and roles, name your commands, and preview replies in a simulated Discord chat before you save.</p></article><article><b>03 / EXPORT</b><h3>Run it anywhere</h3><p>Download a ZIP or commit to GitHub or GitLab. Follow the included README to run the Node.js bot on your computer or server.</p></article></div></section>
+<section class="answers reveal"><h2>Before you build<em>.</em></h2><div><details><summary>Do I need to write code?</summary><p>No. You can configure the included packages visually. The exported JavaScript is editable if you want to add your own features.</p></details><details><summary>Where does my bot run?</summary><p>You host it. Keep the bot process running on your computer or a server for it to stay online. The builder only generates the project.</p></details><details><summary>Do I need a bot token to start?</summary><p>No. Add your token to the local .env file after downloading. Never commit that file or share a ZIP containing your token.</p></details><details><summary>Where are my projects saved?</summary><p>Drafts stay in this browser on this device. Export your work before switching devices or clearing browser data.</p></details></div></section>
+<section class="finish reveal"><h2>Ready to build<em>?</em></h2><a class="rd-button rd-button-primary" href="packages.html">Build it <span>↗</span></a></section>
+</main><footer class="footer">
+            <div class="container">
+                <div class="footer-grid">
+                    <div><div class="footer-brand"><img src="https://gshergd.github.io/site-assets/favicon.png" alt="" /> The Secretary</div><p class="footer-copy">A complete Discord operations platform for communities that care about organization, automation, and reliable staff workflows.</p></div>
+                    <div><h3>Product</h3><div class="footer-links"><a href="https://thesecretary.xyz/dashboard">Dashboard</a><a href="https://thesecretary.xyz/premium">Premium</a><a href="https://thesecretary.xyz/webhook">Webhook</a><a href="https://top.gg/bot/1382221868869746739">Top.gg</a></div></div>
+                    <div><h3>Resources</h3><div class="footer-links"><a href="https://docs.thesecretary.xyz">Documentation</a><a href="https://hub.thesecretary.xyz/status/">Status</a><a href="https://thesecretary.xyz/invite">Discord support</a><a href="https://gshergd.github.io/">About the developer</a></div></div>
+                    <div><h3>Legal</h3><div class="footer-links"><a href="https://thesecretary.xyz/privacy-policy">Privacy Policy</a><a href="https://thesecretary.xyz/terms-of-service">Terms of Service</a></div></div>
+                </div>
+                <div class="footer-bottom"><span>© 2026 The Secretary. Built for Discord communities.</span><a href="https://gshergd.github.io/">Designed and developed by Gshergd Luvinski</a></div>
+            </div>
+        </footer><div hidden><input id="search"><button id="project"></button><button id="export"></button><small id="saved"></small></div><dialog></dialog><div id="toast" role="status"></div>
+<script src="zip.js?v=studio8"></script><script src="icons.js?v=studio8"></script><script src="packages/index.js?v=studio8"></script><script src="generator.js?v=studio8"></script><script src="app.js?v=studio9"></script><script src="universal.js?v=12"></script></body></html>
