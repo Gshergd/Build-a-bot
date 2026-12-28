@@ -1,11 +1,11 @@
 const $=s=>document.querySelector(s),I=n=>icons[n]||'',esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;').replaceAll('>','&gt;')
 const discord='<svg viewBox="0 0 24 24"><path fill="currentColor" d="M20 4.8a19 19 0 0 0-4.6-1.5l-.6 1.3a18 18 0 0 0-5.6 0l-.7-1.3A19 19 0 0 0 4 4.8C1 9.3.2 13.6.6 17.7A19 19 0 0 0 6.3 21l1.2-2-1.9-1 .5-.4c3.8 1.8 8 1.8 11.8 0l.5.4-1.9 1 1.2 2a19 19 0 0 0 5.7-3.3C24 13 22.6 8.7 20 4.8M8 15c-2.7 0-2.7-5 0-5s2.7 5 0 5m8 0c-2.7 0-2.7-5 0-5s2.7 5 0 5"/></svg>'
-const fresh=name=>({name,flows:{welcome:structuredClone(catalog[0].defaults)}})
-let db=JSON.parse(localStorage.getItem('secretary-v1')||'null')||{projects:[fresh('Orbit Bot')],index:0},project=db.projects[db.index],key=Object.keys(project.flows)[0]||'welcome',step=2,scale=1,code=false,file='flows.json',timer,secret='',git=null
+const fresh=name=>({name,flows:{}})
+let db={projects:[fresh('Orbit Bot')],index:0},project=db.projects[db.index],key=Object.keys(project.flows)[0]||'welcome',step=2,scale=1,code=false,file='flows.json',timer,secret='',git=null
 const def=()=>catalog.find(d=>d.key===key),conf=()=>project.flows[key],dialog=$('dialog')
 const badge=(n,c)=>'<i style="--c:'+c+'">'+I(n)+'</i>'
 function toast(t){$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',3500)}
-function save(){try{localStorage.setItem('secretary-v1',JSON.stringify(db));$('#saved').innerHTML=I('cloud-check')+' Saved locally'}catch{$('#saved').textContent='Storage unavailable'}}
+
 function modal(title,html){dialog.innerHTML='<div class="line"><h2>'+title+'</h2><button onclick="dialog.close()" aria-label="Close">'+I('x')+'</button></div>'+html;dialog.showModal()}
 dialog.addEventListener('close',()=>{if(!dialog.open)dialog.replaceChildren()})
 let category='All packages',query='',view='Packages',draft
@@ -50,6 +50,7 @@ function render(){
  $('#filters').innerHTML=[...new Set(['All packages','Installed',...catalog.map(d=>d.group)])].map(g=>'<button class="'+(category===g?'chosen':'')+'" onclick="category=this.textContent;render()">'+g+'</button>').join('')
  view='Packages';grid();return
  }
+ if(page==='studio'&&!location.search.includes('legacy=1')){document.querySelector('.desk').hidden=true;document.querySelector('.fsm').hidden=false;workspace();return}
  const list=sorted.filter(active)
  if(!list.some(d=>d.key===key))key=list[0]?.key
  $('#total').textContent=list.length
@@ -63,7 +64,7 @@ function render(){
 }
 function changed(){dirty=true;$('#saved').textContent='Unsaved changes'}
 if(page==='packages')query=$('#search').value=new URLSearchParams(location.search).get('find')||''
-if(page==='studio'){
+if(page==='studio'&&$('#panel')){
  $('#panel').addEventListener('input',e=>{if(view==='Settings')changed()})
  $('#panel').addEventListener('click',e=>{if(e.target.closest('.vars button,.extra button,.wide'))changed()},true)
  $('#export').addEventListener('click',e=>{if(dirty){e.stopImmediatePropagation();toast('Save changes in Settings before exporting.')}},true)
@@ -120,7 +121,7 @@ function objValue(s){return s==='draft'?draft:draft[s.split('.')[1].split('[')[0
 function check(title,k){return '<label class="line">'+title+'<input type="checkbox" '+(draft[k]?'checked':'')+' onchange="draft.'+k+'=this.checked;drawSettings()"></label>'}
 function message(obj='draft'){return '<label>Message<textarea maxlength="1800" oninput="'+obj+'.message=this.value;preview()">'+esc(objValue(obj).message)+'</textarea></label><div class="vars">'+['user','username','server','count'].map(k=>'<button onclick="insert(this)">{'+k+'}</button>').join('')+'</div>'}
 function insert(btn){let t=btn.parentElement.previousElementSibling.querySelector('textarea');if(t.value.length+btn.textContent.length>1800)return;t.setRangeText(btn.textContent,t.selectionStart,t.selectionEnd,'end');t.oninput();t.focus()}
-function edit(k){if(page!=='studio')return location.assign('studio.html?package='+k);if(dirty&&!confirm('Discard unsaved changes?'))return;dirty=false;key=k;view='Settings';history.replaceState(null,'',location.pathname+'?package='+k);render()}
+function edit(k){if(page!=='studio')return location.assign('studio.html?legacy=1&package='+k);if(dirty&&!confirm('Discard unsaved changes?'))return;dirty=false;key=k;view='Settings';history.replaceState(null,'',location.pathname+'?package='+k);render()}
 function drawSettings(){
  const d=def(),p=draft,custom=key==='custom-command'
  let s='<p>'+esc(meta[key]?.[1]||d.description||d.action)+'</p>'+input(d.event?'Setup command':'Slash command','cmd','draft',32)+'<small>/'+esc(p.cmd)+' · '+(d.permission||'Everyone')+'</small>'
@@ -152,9 +153,9 @@ function applySettings(){
  const error=validate()
  if(error){if(before)project.flows[key]=before;else delete project.flows[key];$('#warning').textContent=error;return}
  if(project.off)delete project.off[key]
- dirty=false;render();toast(def().name+' settings saved')
+ dirty=false;render();toast(def().name+' updated')
 }
-function help(){modal('How it works','<p>1. Install packages in the library. Open My bot to edit settings and preview replies. Save changes for each package.</p><p>2. Select Export bot and download a ZIP or commit to your repository. Projects stay in this browser, even when signed in.</p><p>3. Create a dedicated Discord application. Enable Server Members Intent for join and leave events. Invite the bot with the necessary permissions. Use role and channel names without @ or #, or use numeric IDs. Only assign safe roles.</p><p>Extract the ZIP, add your token to .env and run npm install followed by npm start using Node 24. Keep the process running. Read README.md for details.</p>')}
+function help(){modal('How it works','<p>1. Create a command in Studio. Add fields to Home, actions to State 2 and a subfunction for a named lookout.</p><p>2. Select Export bot and download a ZIP or commit to your repository. Your projects are saved to your Discord account.</p><p>3. Create a dedicated Discord application. Enable Server Members Intent for join and leave events. Invite the bot with the necessary permissions. Use role and channel names without @ or #, or use numeric IDs. Only assign safe roles.</p><p>Extract the ZIP, add your token to .env and run npm install followed by npm start using Node 24. Keep the process running. Read README.md for details.</p>')}
 
 
 
@@ -162,12 +163,26 @@ function sample(s){return esc(s).replaceAll('{user}','<mark>@Alex</mark>').repla
 $('#project').onclick=()=>modal('Bot projects',db.projects.map((p,i)=>'<button class="wide outline" onclick="switchTo('+i+')">'+I('bot')+esc(p.name)+(i===db.index?I('check'):'')+'</button>').join('')+'<label>Project name<input id="name" maxlength="32" value="'+esc(project.name)+'"></label><button class="outline" onclick="rename()">Rename</button> <button class="primary" onclick="newBot()">'+I('plus')+' New bot</button>')
 function rename(){project.name=$('#name').value.trim()||'My Bot';dialog.close();render()}
 function newBot(){modal('Create bot','<label>Project name<input id="name" maxlength="32" placeholder="My Bot"></label><p>You can add your optional bot token when exporting a ZIP.</p><button class="primary" onclick="createBot()">Start building</button>')}
-function createBot(){switchTo(db.projects.push({name:$('#name').value.trim()||'My Bot',flows:{}})-1);location.assign('packages.html')}
+async function createBot(){switchTo(db.projects.push({name:$('#name').value.trim()||'My Bot',flows:{}})-1);await saving;if(!failed)location.assign('studio.html')}
 function switchTo(i){dirty=false;draft=null;category='All packages';view='Packages';query='';$('#search').value='';secret='';git=null;project=db.projects[db.index=i];key=Object.keys(project.flows)[0]||'';step=2;code=false;dialog.close();render()}
 function validToken(t){if(t&&!/^[\w.-]+$/.test(t)){alert('Invalid token characters');return false}return true}
 function validate(){
  let names=new Set()
- if(!Object.keys(project.flows).length)return 'Add a package first.'
+ if(!Object.keys(project.flows).length&&!project.machines?.length)return 'Create a command first.'
+ for(const c of project.machines||[]){
+ if(!/^[a-z0-9_-]{1,32}$/.test(c.name)||names.has(c.name)||c.description.length>100)return 'Check command name or description: '+c.name
+ names.add(c.name)
+ const fields=new Set()
+ for(const t of c.tracks)for(const s of t.states)for(const a of s.actions){
+ if(!c.admin&&(!['Say','Get field','Set variable','Compare','Wait','Increment','Random number'].includes(a.type)||a.scope==='Global'))return 'Enable Admin only for /'+c.name+' or use only local fields and replies.'
+ if(a.type==='Get field'){
+ if(!/^[a-z0-9_-]{1,32}$/.test(a.field)||fields.has(a.field)||a.description.length>100||fields.size>=25)return 'Check field names and descriptions on /'+c.name
+ fields.add(a.field)}
+ if('variable' in a&&(!a.variable.trim()||a.variable.length>100))return 'A variable needs a name.'
+ if('lookout' in a&&(!a.lookout.trim()||!watchNames().includes(a.lookout)))return 'Choose a named lookout in /'+c.name
+ if('message'in a&&!a.message.trim()&&a.type!=='Get lookout')return 'A message is empty in '+s.name
+ }}
+ if(names.size>100)return 'Discord supports up to 100 slash commands.'
  for(const d of catalog){
  const p=project.flows[d.key];if(!p)continue
  if(!/^[a-z0-9_-]{1,32}$/.test(p.cmd)||names.has(p.cmd))return 'Check the slash command for '+d.name+'. Names must be unique and lowercase.'
@@ -187,8 +202,12 @@ function zip(){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));a.download=(project.name.replace(/[^\w-]/g,'-')||'bot')+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);dialog.close();secret='';toast('ZIP exported · See README.md for setup')
 }
 function gitForm(){
- modal('Save to Git','<select id="provider"><option>GitHub</option><option>GitLab</option></select><label>Repository<input id="repo" placeholder="owner/repository"></label><label>Branch<input id="branch" value="main"></label><label>Access token<input id="pat" type="password" autocomplete="off"></label><p>Use a dedicated initialized repository on GitHub.com (Contents read/write) or GitLab.com (project API access). Credentials stay in memory until switching bots or reloading. Commit replaces matching files under secretary-bot/ on this branch. Other files remain.</p><button class="primary wide" id="commit" onclick="commit()">Commit bot files</button><button class="wide" onclick="git=null;document.querySelector(\'#export\').click()">Disconnect and return to ZIP</button><p id="status"></p>')
- if(git)for(let k in git)$('#'+k).value=git[k]
+ modal('Save to Git','<select id="provider"><option>GitHub</option><option>GitLab</option></select><label>Repository<input id="repo" placeholder="owner/repository"></label><label>Branch<input id="branch" value="main"></label><label>Access token<input id="pat" type="password" autocomplete="off"></label><p>Use a dedicated initialized repository on GitHub.com (Contents read/write) or GitLab.com (project API access). Credentials stay in memory until switching bots or reloading. Commit replaces matching files under secretary-bot/ on this branch. Other files remain.</p><button class="primary wide" id="commit" onclick="commit()">Commit bot files</button><button class="wide" onclick="git=null;delete project.remote;save();document.querySelector(\'#export\').click()">Disconnect and return to ZIP</button><p id="status"></p>')
+ 
+ const saved=git||project.remote
+ if(saved)for(const k of ['provider','repo','branch','pat'])$('#'+k).value=saved[k]||''
+ $('#commit').insertAdjacentHTML('beforebegin','<button class="outline wide" onclick="gitList()">Browse GitHub repositories</button><button class="outline wide" onclick="remember()">Remember repository</button>')
+ 
 }
 async function commit(){
  const {provider,repo,branch,pat}=Object.fromEntries(['provider','repo','branch','pat'].map(k=>[k,$('#'+k).value.trim()]))
@@ -216,37 +235,95 @@ async function commit(){
  }))
  await api('/commits',{branch,commit_message:message,actions})
  }
- if(status.isConnected){git={provider,repo,branch,pat};dialog.close()}toast('Committed to '+repo)
+ if(status.isConnected){git={provider,repo,branch,pat};project.remote={provider,repo,branch};save();dialog.close()}toast('Committed to '+repo)
  }catch(e){status.textContent=e.message}finally{btn.disabled=false}
 }
-const login=$('#login')
-function identity(){
- const user=sessionStorage.getItem('discordUser')
- login.title=user?'Sign out':'Sign in with Discord'
- login.innerHTML=discord+esc(user||'Sign in with Discord')
- login.onclick=async()=>{
- if(user){sessionStorage.removeItem('discordUser');identity();return}
- if(!/^\d+$/.test("1587025126099124316"))return modal('Discord sign-in','<p>The site owner needs to add a Discord application ID in config.js and register this redirect in the Discord Developer Portal.</p><code>'+esc(location.href.split(/[?#]/)[0])+'</code><p>You can build and export as a guest.</p><button class="primary" onclick="dialog.close()">Continue as guest</button>')
- const state=crypto.randomUUID();sessionStorage.setItem('state',state)
- const verifier=crypto.randomUUID()+crypto.randomUUID()
- sessionStorage.setItem('verifier',verifier)
- const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))
- const challenge=btoa(String.fromCharCode(...new Uint8Array(digest))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
- sessionStorage.setItem('returnPage',location.pathname+location.search);location.assign('https://discord.com/oauth2/authorize?'+new URLSearchParams({client_id:"1587025126099124316",scope:'identify',response_type:'code',code_challenge:challenge,code_challenge_method:'S256',state,redirect_uri:location.origin+'/'}))
- }}
-async function callback(){
- const params=new URLSearchParams(location.search)
- if(params.has('error')){history.replaceState(null,'',location.pathname);return toast('Sign-in canceled. You can continue as a guest.')}if(!params.has('code'))return
- history.replaceState(null,'',location.pathname)
- if(!params.get('state')||params.get('state')!==sessionStorage.getItem('state'))return toast('Invalid sign-in state')
- sessionStorage.removeItem('state')
- const verifier=sessionStorage.getItem('verifier')
- sessionStorage.removeItem('verifier')
- try{
- const token=await fetch('https://discord.com/api/oauth2/token',{method:'POST',body:new URLSearchParams({client_id:"1587025126099124316",grant_type:'authorization_code',code:params.get('code'),code_verifier:verifier,redirect_uri:location.origin+'/'})})
- if(!token.ok)throw Error()
- const r=await fetch('https://discord.com/api/v10/users/@me',{headers:{Authorization:'Bearer '+(await token.json()).access_token}})
- if(!r.ok)throw Error()
- sessionStorage.setItem('discordUser',(await r.json()).username);identity();const path=sessionStorage.getItem('returnPage');sessionStorage.removeItem('returnPage');if(path&&/^\/(studio|packages)(\.html)?(\?|$)/.test(path))location.replace(path)}catch{toast('Discord sign-in failed')}
+const login=$('#login'),params=new URLSearchParams(location.search)
+let signed=false,revision=0,last='',pending=false,failed='',saving
+function indicator(){
+ const s=$('#saved')
+ s.textContent=failed|| (dirty?'Unsaved changes':pending?'Saving…':'✓ Cloud saved')
+ s.onclick=failed?()=>{failed='';save()}:null
 }
-identity();callback();render()
+function save(){
+ if(!signed||page==='index')return
+ if(pending||JSON.stringify(db)===last){indicator();return}
+ pending=true;failed='';indicator()
+ saving=(async()=>{
+ try{
+ while(last!==JSON.stringify(db)){
+ const current=JSON.stringify(db)
+ const res=await fetch('/api/projects',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision,db:JSON.parse(current)})})
+ if(!res.ok)throw Error(res.status===409?'Newer changes exist. Reload before editing.':res.status===401?'Session expired. Sign in again.':'Save failed. Click to retry.')
+ revision=(await res.json()).revision;last=current
+ }
+ }catch(e){failed=e.message;toast(failed)}
+ finally{pending=false;indicator()}
+ })()
+}
+window.addEventListener('beforeunload',e=>{if(pending||failed){e.preventDefault();e.returnValue=''}})
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+document.addEventListener('click',async e=>{
+ const a=e.target.closest('a[href]')
+ if(!a||!pending)return
+ e.preventDefault();await saving;if(!failed)location.assign(a.href)
+})
+function gitList(){
+ const pat=$('#pat').value.trim(),out=$('#status')
+ if($('#provider').value!=='GitHub'||!pat){out.textContent='Select GitHub and enter a fine-grained access token first.';return}
+ out.textContent='Loading repositories…'
+ fetch('https://api.github.com/user/repos?per_page=100&sort=pushed',{headers:{Authorization:'Bearer '+pat},redirect:'error'}).then(async r=>{
+ if(!r.ok)throw Error()
+ const repos=(await r.json()).filter(x=>x.permissions?.push)
+ if(!repos.length){out.textContent='No writable repositories found.';return}
+ out.innerHTML='<select id="repos"><option value="">Choose a repository</option>'+repos.map((r,i)=>'<option value="'+i+'">'+esc(r.full_name)+'</option>').join('')+'</select>'
+ out.querySelector('select').onchange=e=>{const r=repos[e.target.value];if(r){$('#repo').value=r.full_name;$('#branch').value=r.default_branch}}
+ }).catch(()=>out.textContent='Unable to load repositories. Check your token permissions.')
+}
+function remember(){
+ const provider=$('#provider').value,repo=$('#repo').value.trim(),branch=$('#branch').value.trim()
+ if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!branch)return $('#status').textContent='Enter the repository and branch.'
+ project.remote={provider,repo,branch};git=null;save();dialog.close();toast('Repository selected. Enter a token when committing.')
+}
+function signPrompt(){
+ modal('Sign in to build','<p>Use Discord to access your bots and save their settings across devices.</p><button class="wide primary" onclick="location.assign(\'/api/login?next='+ (params.get('next')==='studio'?'studio':'packages')+'\')">'+discord+'Sign in with Discord</button>')
+}
+async function start(){
+ login.innerHTML=discord+' Sign in with Discord'
+ login.onclick=()=>location.assign('/api/login?next=studio')
+ if(page==='index'){
+ render()
+ const note=params.get('notice')
+ if(note==='signin')signPrompt()
+ else if(note)toast(note==='storage'?'Project storage is unavailable.':'Discord sign-in failed. Please try again.')
+ }
+ try{
+ const response=await fetch('/api/projects',{cache:'no-store'})
+ if(response.status===401){if(page!=='index')location.replace('/?notice=signin');return}
+ if(!response.ok)throw Error()
+ const result=await response.json()
+ signed=true;login.innerHTML=discord+esc(result.user)
+ login.onclick=()=>modal('Your account','<p>Signed in as '+esc(result.user)+'</p><button class="outline wide" onclick="logout()">Sign out</button>')
+ if(page==='index')return
+ revision=result.revision
+ if(result.db){db=result.db;last=JSON.stringify(db)}
+ project=db.projects[db.index];key=catalog.some(d=>d.key===startKey&&active(d))?startKey:Object.keys(project.flows)[0]
+ render()
+ document.querySelector('main').hidden=false
+ const link=document.createElement('button');link.className='outline gitlink';link.textContent='GitHub';link.onclick=gitForm;$('#export').before(link)
+ if(!result.db&&localStorage.getItem('secretary-v1'))modal('Local projects found','<p>Import the previous drafts from this browser into your Discord account? Only do this if they are yours.</p><button class="primary" onclick="importDrafts()">Import drafts</button>')
+ }catch{if(page!=='index')modal('Unable to load projects','<button onclick="location.reload()">Retry</button>')}
+}
+function importDrafts(){
+ const local=JSON.parse(localStorage.getItem('secretary-v1'))
+ if(!local?.projects?.length)return
+ db.projects.push(...local.projects);switchTo(1)
+}
+async function logout(){
+ await saving
+ if(failed||dirty)return toast('Save your changes first.')
+ const r=await fetch('/api/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+ if(r.ok||r.status===401)location.replace('/')
+}
+start()
+
