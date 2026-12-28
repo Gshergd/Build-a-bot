@@ -226,13 +226,13 @@ function identity(){
  login.innerHTML=discord+esc(user||'Sign in with Discord')
  login.onclick=async()=>{
  if(user){sessionStorage.removeItem('discordUser');identity();return}
- if(!/^\d+$/.test(DISCORD_CLIENT_ID))return modal('Discord sign-in','<p>The site owner needs to add a Discord application ID in config.js and register this redirect in the Discord Developer Portal.</p><code>'+esc(location.href.split(/[?#]/)[0])+'</code><p>You can build and export as a guest.</p><button class="primary" onclick="dialog.close()">Continue as guest</button>')
+ if(!/^\d+$/.test("1587025126099124316"))return modal('Discord sign-in','<p>The site owner needs to add a Discord application ID in config.js and register this redirect in the Discord Developer Portal.</p><code>'+esc(location.href.split(/[?#]/)[0])+'</code><p>You can build and export as a guest.</p><button class="primary" onclick="dialog.close()">Continue as guest</button>')
  const state=crypto.randomUUID();sessionStorage.setItem('state',state)
  const verifier=crypto.randomUUID()+crypto.randomUUID()
  sessionStorage.setItem('verifier',verifier)
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))
  const challenge=btoa(String.fromCharCode(...new Uint8Array(digest))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
- sessionStorage.setItem('returnPage',location.pathname+location.search);location.assign('https://discord.com/oauth2/authorize?'+new URLSearchParams({client_id:DISCORD_CLIENT_ID,scope:'identify',response_type:'code',code_challenge:challenge,code_challenge_method:'S256',state,redirect_uri:location.origin+'/'}))
+ sessionStorage.setItem('returnPage',location.pathname+location.search);location.assign('https://discord.com/oauth2/authorize?'+new URLSearchParams({client_id:"1587025126099124316",scope:'identify',response_type:'code',code_challenge:challenge,code_challenge_method:'S256',state,redirect_uri:location.origin+'/'}))
  }}
 async function callback(){
  const params=new URLSearchParams(location.search)
@@ -243,7 +243,7 @@ async function callback(){
  const verifier=sessionStorage.getItem('verifier')
  sessionStorage.removeItem('verifier')
  try{
- const token=await fetch('https://discord.com/api/oauth2/token',{method:'POST',body:new URLSearchParams({client_id:DISCORD_CLIENT_ID,grant_type:'authorization_code',code:params.get('code'),code_verifier:verifier,redirect_uri:location.origin+'/'})})
+ const token=await fetch('https://discord.com/api/oauth2/token',{method:'POST',body:new URLSearchParams({client_id:"1587025126099124316",grant_type:'authorization_code',code:params.get('code'),code_verifier:verifier,redirect_uri:location.origin+'/'})})
  if(!token.ok)throw Error()
  const r=await fetch('https://discord.com/api/v10/users/@me',{headers:{Authorization:'Bearer '+(await token.json()).access_token}})
  if(!r.ok)throw Error()
