@@ -22,7 +22,7 @@ function runtime(){
   async function execute(p,guild,member,i){
     const user=member?.user||i?.user
     const format=s=>s.replace(/\{(username|user|server|count)\}/g,(_,k)=>({user:'<@'+user.id+'>',username:user.username,server:guild.name,count:guild.memberCount})[k]).slice(0,2000)
-    const payload=s=>({...p.embed?{embeds:[{description:format(s),color:0x8066ff}]}:{content:format(s)},allowedMentions:{users:[user.id]}})
+    const payload=s=>({...p.embed?{embeds:[{description:format(s),title:p.title||undefined,color:parseInt((p.color||'#f2eb16').slice(1),16)}]}:{content:format(s)},allowedMentions:{users:[user.id]}})
     const find=(cache,t)=>cache.get(t)||cache.find(x=>x.name===t)
     const send=(target,s)=>find(guild.channels.cache,target).send(payload(s))
     const role=async t=>{
@@ -48,7 +48,7 @@ function runtime(){
     if(!p)return
     try{
       if(p.permission&&!i.memberPermissions.has(F[p.permission]))return i.reply({content:'Permission required.',flags:64})
-      await i.deferReply(p.event||['kick','ban','timeout','clear-messages'].includes(p.key)?{flags:64}:{})
+      await i.deferReply(p.private||p.event||['kick','ban','timeout','clear-messages'].includes(p.key)?{flags:64}:{})
       if(p.event){
         const r=i.options.getRole('role'),ch=i.options.getChannel('channel')
         if(r&&(!r.editable||r.permissions.has(F.Administrator)||i.guild.ownerId!==i.user.id&&i.member.roles.highest.comparePositionTo(r)<=0))return i.editReply('Choose a lower, non-admin role.')
@@ -79,7 +79,7 @@ function generate(project,token=''){
     const conf=project.flows[d.key]
     if(!conf)continue
     const {key,event,name,action,permission}=d
-    flows.push({...conf,key,event,name,action,permission})
+    const {more=[],...settings}=conf;for(const item of [{},...more])flows.push({...settings,...item,key,event,name,action,permission})
     files['packages/'+key+'.js']='module.exports = '+d.run.toString().replace(/^async run/,'async function run')+'\n'
   }
   const json=v=>JSON.stringify(v,null,2)+'\n'

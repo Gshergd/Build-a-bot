@@ -8,93 +8,109 @@ function toast(t){$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout
 function save(){try{localStorage.setItem('secretary-v1',JSON.stringify(db));$('#saved').innerHTML=I('cloud-check')+' Saved locally'}catch{$('#saved').textContent='Storage unavailable'}}
 function modal(title,html){dialog.innerHTML='<div class="line"><h2>'+title+'</h2><button onclick="dialog.close()" aria-label="Close">'+I('x')+'</button></div>'+html;dialog.showModal()}
 dialog.addEventListener('close',()=>{if(!dialog.open)dialog.replaceChildren()})
-function mobile(tab){document.body.dataset.tab=tab}
+let category='All packages',query='',view='Packages',draft
+const meta={
+welcome:['hand','Greet new members with a personalized message.','#ffd659'],
+goodbye:['door-open','Send a farewell when someone leaves.','#a999ff'],
+'auto-role':['user-round-check','Give new members a role automatically.','#57e3b3'],
+'custom-command':['terminal','Create your own slash commands and replies.','#65baff'],
+kick:['user-round-minus','Remove a member from your server.','#ff9772'],
+ban:['ban','Block a member from returning to the server.','#ff7382'],
+timeout:['timer','Temporarily mute a member for a set duration.','#ffbd54'],
+'clear-messages':['eraser','Bulk delete up to 100 recent messages.','#ed97d9'],
+poll:['chart-no-axes-column','Start a poll with thumbs-up and down votes.','#ab91ff'],
+'server-info':['info','Share server details and member counts.','#6ae4cb'],
+avatar:['image',null,'#fea5d6'],ping:['activity',null,'#73bcff'],roll:['dices',null,'#efacff'],flip:['coins',null,'#ffd445'],user:['contact',null,'#7de3b9'],nickname:['pencil',null,'#81a8ff']}
+const sorted=[...catalog].sort((a,b)=>Object.keys(meta).indexOf(a.key)-Object.keys(meta).indexOf(b.key))
+const active=d=>project.flows[d.key],cmds=()=>catalog.filter(active).flatMap(d=>[active(d),...active(d).more||[]].map(x=>[d,x.cmd]))
+function mobile(){}
 function render(){
  save()
- $('#project').innerHTML=I('bot')+esc(project.name)+I('chevron-down')
- $('#export').innerHTML=I('download')+' Export bot'
- $('aside').innerHTML='<div class="line"><h2>Packages</h2><small class="pill">'+Object.keys(project.flows).length+' active</small></div><label class="search">'+I('search')+'<input placeholder="Search packages" oninput="list(this.value)"></label><div id="list"></div><button class="help" onclick="help()">'+I('circle-help')+' Builder guide '+I('arrow-up-right')+'</button>'
- list();board();inspect()
- $('footer').innerHTML=['Packages','Builder','Properties'].map((s,i)=>'<button onclick="mobile('+i+')">'+I(['blocks','workflow','sliders-horizontal'][i])+s+'</button>').join('')
+ $('#project').innerHTML='<span>'+esc(project.name)+'</span>'+I('chevron-down')
+ $('#export').innerHTML=I('download')+'Export bot'
+ $('#stats').innerHTML=I('blocks')+Object.keys(project.flows).length+(Object.keys(project.flows).length===1?' package':' packages')+' enabled <span>·</span> '+I('terminal')+cmds().length+(cmds().length===1?' command':' commands')
+ $('#tabs').innerHTML=['Packages','Commands','Source code'].map((n,i)=>'<button class="'+(view===n?'active':'')+'" onclick="view=this.textContent;render()">'+I(['blocks','terminal','code-xml'][i])+n+'</button>').join('')
+ $('#tools').hidden=view!=='Packages'
+ $('#filters').innerHTML=[...new Set(['All packages','Enabled',...catalog.map(d=>d.group)])].map(g=>'<button class="'+(category===g?'chosen':'')+'" onclick="category=this.textContent;render()">'+esc(g)+'</button>').join('')
+ grid()
 }
-function list(query=''){
- let g='',out=''
- for(const d of catalog.filter(d=>d.name.toLowerCase().includes(query.toLowerCase()))){
- if(g!==d.group){g=d.group;out+='<h4>'+g+'</h4>'}
- out+='<button class="pkg '+(d.key===key?'current':'')+'" onclick="choose(\''+d.key+'\')">'+badge(d.icon,d.color)+d.name+'<span class="grow"></span>'+I(project.flows[d.key]?'circle-check':'plus')+'</button>'
+function grid(){
+ let html=''
+ if(view==='Packages'){
+ for(const d of sorted){
+ const [ic,desc,color]=meta[d.key]||[d.icon,d.description,d.color],on=!!active(d)
+ if(category==='Enabled'?!on:category!=='All packages'&&category!==d.group)continue
+ if(![d.name,d.group,desc,d.description,active(d)?.cmd||d.defaults.cmd].join(' ').toLowerCase().includes(query.toLowerCase()))continue
+ html+='<section class="card"><div class="line">'+badge(ic,color)+'<input aria-label="Enable '+esc(d.name)+'" type="checkbox" '+(on?'checked':'')+' onchange="enable(\''+d.key+'\',this.checked)"></div><h3>'+esc(d.name)+'</h3><p>'+esc(desc||d.description||d.action)+'</p><button class="configure" onclick="edit(\''+d.key+'\')">Configure '+I('arrow-right')+'</button></section>'
  }
- $('#list').innerHTML=out||'<p>No matching packages</p>'
-}
-function choose(k){key=k;project.flows[k]??=structuredClone(def().defaults);step=2;code=false;file='flows.json';mobile(1);render()}
-function selectStep(n){step=n;inspect();board();mobile(2)}
-function removeFlow(){delete project.flows[key];key=Object.keys(project.flows)[0]||'';step=2;mobile(1);render()}
-function nodes(){
- const p=conf(),d=def()
- return [
- ['Trigger',d.event?'zap':'terminal',d.event?(d.event==='guildMemberAdd'?'Member joins':'Member leaves'):'/'+p.cmd,'#52dcb0',d.event?'Discord server event':'Slash command',0],
- d.event&&['Condition','split',p.skip?'Skip bots':'Include bots','#ffbd62',p.skip?'Only continue for humans':'Continue for all members',1],
- ['Action',p.message?'send':d.icon,d.action,'#a596ff',p.target?(key==='auto-role'?'@':'# ')+p.target:'/'+p.cmd,2],
- ...p.extras.map((x,n)=>['Action',x.kind==='dm'?'mail':x.kind==='role'?'user-round-check':'send',x.kind==='dm'?'Direct message':x.kind==='role'?'Assign role':'Send message','#a596ff',x.kind==='dm'?'New member':x.target,n+3])
- ].filter(Boolean)
-}
-function board(){
- const p=conf(),d=def()
- $('nav').innerHTML='<div class="switch"><button class="'+(!code?'on':'')+'" onclick="code=false;board()">'+I('workflow')+'Flow</button><button class="'+(code?'on':'')+'" onclick="code=true;board()">'+I('code-xml')+'Code</button></div>'+(p?'<button class="outline" onclick="testFlow()">'+I('play')+' Test flow</button>':'')
- $('#zoom').innerHTML=code||!p?'':'<button title="Zoom out" onclick="zoom(-1)">'+I('minus')+'</button>'+scale*100+'%<button title="Zoom in" onclick="zoom(1)">'+I('plus')+'</button><button title="Reset view" onclick="zoom(0)">'+I('maximize')+'</button>'
- let c=$('#canvas')
- if(code){
- let files=generate(project)
+ }else if(view==='Commands'){
+ html=cmds().map(([d,cmd])=>'<button class="row" onclick="edit(\''+d.key+'\')"><b>/'+esc(cmd)+'</b><span>'+d.name+'</span><small>'+(d.permission||'Everyone')+'</small>'+I('chevron-right')+'</button>').join('')
+ }else{
+ const files=generate(project)
  if(!files[file])file='flows.json'
- c.innerHTML='<div class="source"><select aria-label="File" onchange="file=this.value;board()">'+Object.keys(files).map(f=>'<option '+(f===file?'selected':'')+'>'+f+'</option>').join('')+'</select><pre>'+esc(files[file])+'</pre></div>';return
+ html='<div class="source"><select onchange="file=this.value;grid()">'+Object.keys(files).map(f=>'<option '+(f===file?'selected':'')+'>'+f+'</option>').join('')+'</select><pre>'+esc(files[file])+'</pre></div>'
  }
- if(!p){c.innerHTML='<h2>Choose a package to start</h2>';return}
- c.innerHTML='<div class="flow" style="zoom:'+scale+'">'+nodes().map(([type,icon,title,color,desc,n],j)=>(j?'<div class="wire"></div>':'')+'<button style="--c:'+color+'" class="node '+(step===n?'selected':'')+'" onclick="selectStep('+n+')">'+badge(icon,color)+'<span><b>'+type+'</b><strong>'+esc(title)+'</strong><small>'+esc(desc)+'</small></span>'+I('chevron-right')+'</button>').join('')+(d.event?'<div class="wire short"></div><button class="add" onclick="addStep()">'+I('plus')+' Add action</button>':'')+'</div>'
+ $('#grid').innerHTML=html||'<p class="empty">'+(view==='Commands'?'Enable a package to add commands.':'No matching packages. Try another filter.')+'</p>'
 }
-function zoom(dir){scale=dir?Math.min(1.5,Math.max(.5,Math.round((scale+dir*.1)*10)/10)):1;board()}
-function addStep(){modal('Add action',['channel','dm','role'].map((s,i)=>i===2&&def().event!=='guildMemberAdd'?'':'<button class="wide outline" onclick="appendStep(\''+s+'\')">'+I(['send','mail','user-round-check'][i])+['Send channel message','Direct message','Assign role'][i]+'</button>').join(''))}
-function appendStep(kind){const p=conf();step=2+p.extras.push({kind,target:kind==='role'?'Member':'general',message:kind==='role'?'':'Hello {user}!'});dialog.close();selectStep(step);save()}
-const editing=()=>step>2?conf().extras[step-3]:conf()
-function update(k,v){editing()[k]=v;save();board();preview();if(k==='embed'||k==='skip')inspect()}
-function field(title,k,p,icon){return '<label>'+title+'<div class="input">'+I(icon)+'<input value="'+esc(p[k])+'" maxlength="'+(k==='cmd'?32:100)+'" oninput="update(\''+k+'\',this.value)"></div></label>'}
-function toggle(title,k,p){return '<label class="line">'+title+'<input type="checkbox" '+(p[k]?'checked':'')+' onchange="update(\''+k+'\',this.checked)"></label>'}
-function inspect(){
- const d=def(),p=conf(),a=$('article')
- a.innerHTML='<div class="line"><h2>'+I('sliders-horizontal')+' Properties</h2>'+(d?'<button title="Package settings" onclick="settings()">'+I('settings')+'</button>':'')+'</div>'
- if(!p)return
- const x=editing(),[type,icon,title,color]=nodes().find(n=>n[5]===step)
- let html='<div class="summary">'+badge(icon,color)+'<div><h3>'+esc(title)+'</h3><small>'+d.name+' · '+type+'</small></div></div>'
- const role=step===2?key==='auto-role':x.kind==='role'
- if(step===0)html+=field(d.event?'Setup command':'Command name','cmd',p,'terminal')+'<p>'+(d.event?'Server managers can use this command to override the default destination.':'Use lowercase letters, numbers, hyphens or underscores.')+'</p>'
- else if(step===1)html+=toggle('Skip bots','skip',p)+'<p>Ignore events for bot accounts.</p>'
- else{
- if(role||x.kind==='channel'||step===2&&d.event)html+=field(role?'Role name or ID':'Channel','target',x,role?'at-sign':'hash')
- if(!role&&(d.defaults.message||step>2)){
- html+='<label>Message<textarea maxlength="1800" oninput="update(\'message\',this.value)">'+esc(x.message)+'</textarea></label><div class="vars">'+['user','server','count','username'].map(k=>'<button onclick="insertVar(this.textContent)">{'+k+'}</button>').join('')+'</div>'
- if(step===2)html+=toggle('Send as embed','embed',x)
- html+='<div id="preview"></div>'
- }else if(!role)html+='<p>Run /'+esc(p.cmd)+' in Discord. '+({kick:'Choose a member to remove.',ban:'Choose a member to ban.',timeout:'Choose a member and duration in minutes.',poll:'Provide a question for a 👍 or 👎 vote.','clear-messages':'Choose 1–100 recent messages to delete.'}[key]||'')+'</p>'
- if(step>2)html+='<button class="danger" onclick="conf().extras.splice(step-3,1);step=2;render()">Remove action</button>'
+function enable(k,on){
+ project.off??={}
+ if(on){project.flows[k]=project.flows[k]||project.off[k]||structuredClone(catalog.find(d=>d.key===k).defaults);delete project.off[k]}
+ else{project.off[k]=project.flows[k];delete project.flows[k]}
+ render()
+}
+function input(title,k,obj='draft',max=100){return '<label>'+title+'<input maxlength="'+max+'" value="'+esc(objValue(obj)[k])+'" oninput="'+obj+'.'+k+'=this.value;preview()"></label>'}
+function objValue(s){return s==='draft'?draft:draft[s.split('.')[1].split('[')[0]][parseInt(s.split('[')[1])]}
+function check(title,k){return '<label class="line">'+title+'<input type="checkbox" '+(draft[k]?'checked':'')+' onchange="draft.'+k+'=this.checked;drawSettings()"></label>'}
+function message(obj='draft'){return '<label>Message<textarea maxlength="1800" oninput="'+obj+'.message=this.value;preview()">'+esc(objValue(obj).message)+'</textarea></label><div class="vars">'+['user','username','server','count'].map(k=>'<button onclick="insert(this)">{'+k+'}</button>').join('')+'</div>'}
+function insert(btn){let t=btn.parentElement.previousElementSibling.querySelector('textarea');if(t.value.length+btn.textContent.length>1800)return;t.setRangeText(btn.textContent,t.selectionStart,t.selectionEnd,'end');t.oninput();t.focus()}
+function edit(k){key=k;draft=structuredClone(conf()||project.off?.[k]||def().defaults);draft.more??=[];draft.color??='#f2eb16';drawSettings();dialog.scrollTop=0}
+function drawSettings(){
+ const d=def(),p=draft,custom=key==='custom-command'
+ let s='<p>'+esc(meta[key]?.[1]||d.description||d.action)+'</p>'+input(d.event?'Setup command':'Slash command','cmd','draft',32)+'<small>/'+esc(p.cmd)+' · '+(d.permission||'Everyone')+'</small>'
+ if(d.event)s+=input(key==='auto-role'?'Role name or ID':'Channel name or ID','target')+check('Skip bot accounts','skip')
+ if(d.defaults.message){
+ s+=message()+check('Send as embed','embed')
+ if(p.embed)s+=input('Embed title (optional)','title')+'<label class="line">Accent color<input type="color" value="'+p.color+'" oninput="draft.color=this.value;preview()"></label>'
+ s+='<div id="preview"></div>'
  }
- a.innerHTML+=html;preview()
+ if(!d.event&&!['poll','kick','ban','timeout','clear-messages'].includes(key))s+=check('Only the command user sees replies','private')
+ if(custom||d.event){
+ const a=custom?'more':'extras'
+ p[a].forEach((x,i)=>{
+ let ref='draft.'+a+'['+i+']'
+ s+='<div class="extra"><div class="line"><b>'+(custom?'Command':({role:'Assign role',channel:'Channel message',dm:'Direct message'})[x.kind])+'</b><button aria-label="Remove" onclick="draft.'+a+'.splice('+i+',1);drawSettings()">'+I('trash-2')+'</button></div>'
+ if(custom)s+=input('Slash command','cmd',ref,32)
+ else if(x.kind!=='dm')s+=input(x.kind==='role'?'Role name or ID':'Channel name or ID','target',ref)
+ if(x.kind!=='role')s+=message(ref)
+ s+='</div>'
+ })
+ s+=custom?'<button class="outline wide" onclick="draft.more.push({cmd:\'\',message:\'\'});drawSettings()">+ Add command</button>':'<div class="vars">'+['channel','dm',...(d.event==='guildMemberAdd'?['role']:[])].map((k,i)=>'<button onclick="draft.extras.push({kind:\''+k+'\',message:\'\',target:\'\'});drawSettings()">+ '+['Message','DM','Role'][i]+'</button>').join('')+'</div>'
+ }
+ modal(d.name,s+'<p id="warning"></p><div class="line bottom"><button onclick="dialog.close()">Cancel</button><button class="primary" onclick="applySettings()">'+(conf()?'Save changes':'Save & enable')+'</button></div>')
+ preview()
 }
-function insertVar(v){let t=$('textarea');t.setRangeText(v,t.selectionStart,t.selectionEnd,'end');t.focus();update('message',t.value)}
-function sample(s){return esc(s).replaceAll('{user}','<mark>@Alex</mark>').replaceAll('{username}','Alex').replaceAll('{server}','Orbit HQ').replaceAll('{count}','128').replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')}
-function preview(){if(!$('#preview'))return
- $('#preview').innerHTML='<h4>'+I('eye')+' Live preview</h4><div class="chat"><img src="logo.svg" width="35"><div><strong>'+esc(project.name)+'</strong> <em>APP</em> <small>Today</small><div class="'+(conf().embed?'embed':'')+'">'+sample(editing().message)+'</div></div></div>'}
+function preview(){
+ if(!$('#preview'))return
+ $('#preview').innerHTML='<small>Discord preview</small><div class="chat"><b>'+esc(project.name)+'</b> <em>APP</em><div '+(draft.embed?'style="border-left:3px solid '+draft.color+';padding:10px;background:#161618"':'')+'>'+(draft.embed&&draft.title?'<strong>'+esc(draft.title)+'</strong><br>':'')+sample(draft.message)+'</div></div>'
+}
+function applySettings(){
+ const before=conf()
+ project.flows[key]=draft
+ const error=validate()
+ if(error){if(before)project.flows[key]=before;else delete project.flows[key];$('#warning').textContent=error;return}
+ if(project.off)delete project.off[key]
+ dialog.close();render();toast(def().name+' settings saved')
+}
+function help(){modal('Builder guide','<p>Toggle packages on or off. Configure changes their settings and saves them in this browser. Disabled packages remember your settings and stay out of exports.</p><p>Choose Commands to check names and permissions. Export the bot as a ZIP or commit to your own repository.</p><p>Create a dedicated Discord application. Enable Server Members Intent for join and leave events. Invite the bot with the necessary permissions. Use role and channel names without @ or #, or use numeric IDs. Only assign safe roles.</p><p>Extract the ZIP, add your token to .env and run npm install followed by npm start using Node 24. Keep the process running. Read README.md for details.</p>')}
 
-function settings(){modal(def().name+' settings',field(def().event?'Setup command':'Slash command','cmd',conf(),'terminal')+'<p>Use lowercase letters, digits, _ or -.</p><button class="danger" onclick="removeFlow();dialog.close()">Remove package</button>');dialog.querySelector('input').oninput=e=>{conf().cmd=e.target.value;render()}}
-function testFlow(){modal('Test flow','<p>Simulate '+esc(def().name)+' locally as Alex in Orbit HQ.</p>'+(def().event?'<label class="line">Bot account<input type="checkbox" onchange="simulate(this.checked)"></label>':'')+'<div id="result"></div>');simulate(false)}
-function simulate(bot){$('#result').innerHTML=nodes().map(([,icon,title,,desc,n])=>{
- if(bot&&conf().skip&&n>1)return ''
- const x=n>2?conf().extras[n-3]:conf()
- return '<p class="result">'+I(icon)+esc(title)+'<br>'+(bot&&conf().skip&&n===1?'Stopped here':esc(desc)+(n>=2&&x.message?'<br>'+sample(x.message):''))+'</p>'
-}).join('')}
-function help(){modal('Builder guide','<p>Select a package to add it. Select a trigger to name its slash command, a condition to filter events, or an action to edit the result. Use the gear in Properties to remove a package.</p><p>Drafts live in this browser. Export to keep a copy. This site never hosts your bot.</p><p>Create a dedicated app in the <a href="https://discord.com/developers/applications" target="_blank" rel="noopener">Discord Developer Portal</a>. Enable Server Members Intent for member events. Invite your bot with the permissions it needs.</p><p>Extract the ZIP, add your token to .env if needed, then run <code>npm install</code> and <code>npm start</code> with Node 24. Keep the process running. See README.md for details.</p>')}
+
+
+function sample(s){return esc(s).replaceAll('{user}','<mark>@Alex</mark>').replaceAll('{username}','Alex').replaceAll('{server}','Orbit HQ').replaceAll('{count}','128').replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>')}
 $('#project').onclick=()=>modal('Bot projects',db.projects.map((p,i)=>'<button class="wide outline" onclick="switchTo('+i+')">'+I('bot')+esc(p.name)+(i===db.index?I('check'):'')+'</button>').join('')+'<label>Project name<input id="name" maxlength="32" value="'+esc(project.name)+'"></label><button class="outline" onclick="rename()">Rename</button> <button class="primary" onclick="newBot()">'+I('plus')+' New bot</button>')
 function rename(){project.name=$('#name').value.trim()||'My Bot';dialog.close();render()}
 function newBot(){modal('Create bot','<label>Bot token (optional)<input id="token" type="password" autocomplete="off" placeholder="Leave blank to configure later"></label><p>Only used for ZIP downloads in this session. Never committed.</p><label>Project name<input id="name" maxlength="32" placeholder="My Bot"></label><button class="primary" onclick="createBot()">Start building</button>')}
 function createBot(){let t=$('#token').value.trim();if(!validToken(t))return;switchTo(db.projects.push({name:$('#name').value.trim()||'My Bot',flows:{}})-1);secret=t;mobile(0)}
-function switchTo(i){secret='';git=null;project=db.projects[db.index=i];key=Object.keys(project.flows)[0]||'';step=2;code=false;dialog.close();render()}
+function switchTo(i){category='All packages';view='Packages';query='';$('#search').value='';secret='';git=null;project=db.projects[db.index=i];key=Object.keys(project.flows)[0]||'';step=2;code=false;dialog.close();render()}
 function validToken(t){if(t&&!/^[\w.-]+$/.test(t)){alert('Invalid token characters');return false}return true}
 function validate(){
  let names=new Set()
@@ -103,6 +119,10 @@ function validate(){
  const p=project.flows[d.key];if(!p)continue
  if(!/^[a-z0-9_-]{1,32}$/.test(p.cmd)||names.has(p.cmd))return 'Check the slash command for '+d.name+'. Names must be unique and lowercase.'
  names.add(p.cmd)
+ for(const x of p.more||[]){
+ if(!/^[a-z0-9_-]{1,32}$/.test(x.cmd)||names.has(x.cmd)||!x.message.trim())return 'Use unique lowercase command names and fill in every message.'
+ names.add(x.cmd)}
+ if(names.size>100)return 'Discord allows at most 100 slash commands.'
  if(d.event&&!p.target.trim()||d.defaults.message&&!p.message.trim()||p.extras.some(x=>x.kind!=='dm'&&!x.target.trim()||x.kind!=='role'&&!x.message.trim()))return 'Fill in all fields in '+d.name+'.'
  }}
 $('#export').onclick=()=>{const err=validate();if(err)return toast(err);if(git)return gitForm()

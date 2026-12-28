@@ -1,7 +1,37 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>The Secretary — Discord Bot Builder</title>
-<link rel="stylesheet" href="style.css"><link rel="icon" href="logo.svg"></head>
-<body><header><strong><img src="logo.svg" width="34" alt="">The Secretary</strong><span class="divider"></span><button id="project"></button><span class="grow"></span><small id="saved"></small><button id="login"></button><button class="primary" id="export"></button></header>
-<main><aside></aside><section><nav></nav><div id="canvas"></div><div id="zoom"></div></section><article></article></main>
-<footer></footer><dialog></dialog><div id="toast" role="status"></div>
+<link rel="stylesheet" href="style.css"><link rel="icon" href="https://gshergd.github.io/site-assets/favicon.png"></head>
+<body><header><div class="wrap">
+<a href="https://thesecretary.xyz/" class="brand"><img src="https://gshergd.github.io/site-assets/favicon.png" alt="">The <b>Secretary</b></a><span class="divide"></span><span class="label">Bot Builder</span><span class="grow"></span><button id="guide" onclick="help()"><svg
+  class="lucide lucide-book-open"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 5v16" />
+  <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" />
+</svg> Builder guide</button><button id="login"></button></div></header>
+<main class="wrap"><div class="hero"><div class="kicker"><u></u> BOT WORKSPACE</div><button id="project"></button><div id="stats"></div><button class="primary" id="export"></button><small id="saved"></small></div>
+<div class="toolbar"><nav id="tabs"></nav><label class="search"><svg
+  class="lucide lucide-search"
+  xmlns="http://www.w3.org/2000/svg"
+  width="24"
+  height="24"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m21 21-4.34-4.34" />
+  <circle cx="11" cy="11" r="8" />
+</svg><input id="search" placeholder="Search packages..." oninput="query=this.value;view='Packages';render()"></label></div>
+<div id="tools"><div id="filters"></div><button id="compact" onclick="document.getElementById(&quot;grid&quot;).classList.toggle(&quot;dense&quot;);render()"></button></div><div id="grid"></div></main><dialog></dialog><div id="toast" role="status"></div>
 <script src="zip.js"></script><script src="config.js"></script><script src="icons.js"></script><script src="packages/index.js"></script><script src="generator.js"></script><script src="app.js"></script></body></html>
