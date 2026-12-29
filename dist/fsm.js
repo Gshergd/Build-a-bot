@@ -134,18 +134,73 @@ function changeFSM(i,el){
  const [o,k]=bindings[i];if(o.type)expandedAction=o
  checkpoint();o[k]=el.type==='checkbox'?el.checked:el.value;save()
  if(el.tagName==='SELECT'||el.type==='checkbox')workspace()
- else{checkGraph();if(k==='name'&&o===selected())document.querySelector('.node.chosen strong').textContent=selected().name}
+ else{
+  if(k==='name'&&(o===branch()||o===command())){
+   renderCommandTree(machines())
+   $('#bar>b').textContent='/'+command().name+'　I　'+branch().name
+  }
+  checkGraph();if(k==='name'&&o===selected())document.querySelector('.node.chosen strong').textContent=selected().name}
 }
 
+let inspectorPage='actions'
+function switchInspector(page,focusTab=false){
+ const details=$('#details')
+ if(!details.querySelector('.inspectTabs'))return
+ inspectorPage=page
+ for(const tab of details.querySelectorAll('[role=tab]')){
+  const active=tab.dataset.page===page
+  tab.setAttribute('aria-selected',String(active))
+  tab.tabIndex=active?0:-1
+  document.getElementById(tab.getAttribute('aria-controls')).hidden=!active
+  if(active&&focusTab)tab.focus({preventScroll:true})
+ }
+ details.scrollTop=0
+}
+function tabKeys(e){
+ if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return
+ e.preventDefault()
+ switchInspector(e.key==='Home'?'actions':e.key==='End'?'state':inspectorPage==='actions'?'state':'actions',true)
+}
+function inspectTabs(){
+ return '<div class="inspectTabs" role="tablist" aria-label="Inspector" onkeydown="tabKeys(event)">'+
+ [['actions','Actions','blocks'],['state','State','workflow']].map(([id,title,icon])=>{
+  const active=inspectorPage===id
+  return '<button id="tab-'+id+'" role="tab" data-page="'+id+'" aria-selected="'+active+'" aria-controls="panel-'+id+'" tabindex="'+(active?0:-1)+'" onclick="switchInspector(this.dataset.page)">'+I(icon)+title+'</button>'
+ }).join('')+'</div>'
+}
+function jumpState(index){
+ cancelWire();selectOnly(index);revealState();$('#details').scrollTop=0
+}
+function statePanel(s,t){
+ const targets=new Map(t.states.map((v,i)=>[v.id,i]))
+ const ports=s.ports||[]
+ const linked=ports.filter(p=>targets.has(p.target)).length
+ const incoming=t.states.flatMap((v,i)=>(v.ports||[]).filter(p=>p.target===s.id).map(p=>({i,key:p.key})))
+ function row(key,index,inbound=false){
+  const other=t.states[index]
+  const destination=other?'<button title="Go to '+esc(other.name)+'" onclick="jumpState('+index+')">'+esc(other.name||'Unnamed state')+'</button>':'<span class="unbound">Unassigned</span>'
+  const variable='<span class="bindingName">'+esc(key)+'</span>'
+  return '<div class="statePath">'+(inbound?destination:variable)+I('arrow-right')+(inbound?variable:destination)+'</div>'
+ }
+ const del=si?'Delete state':ti?'Delete subfunction':'Delete command'
+ return '<section class="inspectBlock"><div class="inspectHead"><h4>Properties</h4><button title="'+del+'" aria-label="'+del+'" onclick="removeNode()">'+I('trash-2')+'</button></div>'+
+  inputFSM(s,'name','State name')+(ti?inputFSM(t,'name','Function'):'')+
+  (ti&&si?'<button class="outline wide" onclick="setStart()">Make start · move lookout here</button>':'')+'</section>'+
+  '<section class="inspectBlock"><h4>Variables</h4><div class="portTotals"><div><strong>'+linked+'</strong> Assigned</div><div class="'+(linked<ports.length?'attention':'')+'"><strong>'+(ports.length-linked)+'</strong> Unassigned</div></div></section>'+
+  '<section class="inspectBlock"><h4>Outgoing connections</h4>'+(ports.length?ports.map(p=>row(p.key,targets.get(p.target))).join(''):'<small>No variables on this state.</small>')+'</section>'+
+  (incoming.length?'<section class="inspectBlock"><h4>Incoming connections</h4>'+incoming.map(p=>row(p.key,p.i,true)).join('')+'</section>':'')
+}
 function inspector(s){
  bindings=[]
- const choices={kind:['Channel','Role','User','String','Integer','Number','Boolean'],scope:['Local','Global'],operator:['equals','differs','contains','greater','less']}
+ const choices={kind:['Channel','Role','User','String','Integer','Number','Boolean'],operator:['equals','differs','contains','greater','less']}
  const t=branch()
  if(!ti)t.commandVariable??='on command given'
- return '<div class="line"><h4>STATE</h4><button onclick="removeNode()">'+I('trash-2')+'</button></div>'+inputFSM(s,'name','State')+
- (!si?(ti?inputFSM(t,'name','Function'):'<details class="act" open><summary>Create command</summary>'+inputFSM(command(),'name','Command')+inputFSM(command(),'description')+inputFSM(command(),'admin','Admin only')+inputFSM(command(),'private','Private reply')+inputFSM(t,'commandVariable','On command given → variable')+'</details>'):'')+
- s.actions.map((a,i)=>actionRow(a,i,choices)).join('')+
- '<button class="wide outline" onclick="openActions()">＋ Action Browser</button>'+(ti&&si?'<button class="outline wide" onclick="setStart()">Make start · move lookout here</button>':'')
+ const entry=!si&&!ti?'<section class="inspectBlock"><h4>Command</h4><details class="act" open><summary>Create command</summary>'+inputFSM(command(),'name','Command')+inputFSM(command(),'description')+inputFSM(command(),'admin','Admin only')+inputFSM(command(),'private','Private reply')+inputFSM(t,'commandVariable','On command given → variable')+'</details></section>':''
+ const actions=s.actions.map((a,i)=>actionRow(a,i,choices)).join('')
+ return inspectTabs()+'<div role="tabpanel" id="panel-actions" aria-labelledby="tab-actions" '+(inspectorPage==='actions'?'':'hidden')+'>'+entry+
+ '<section class="inspectBlock"><div class="inspectHead"><h4>Actions</h4><small>'+s.actions.length+'</small></div>'+(actions||'<small>No actions yet.</small>')+'</section>'+
+ '<section class="inspectBlock"><button class="wide outline" onclick="openActions()">＋ Action Browser</button></section></div>'+
+ '<div role="tabpanel" id="panel-state" aria-labelledby="tab-state" '+(inspectorPage==='state'?'':'hidden')+'>'+statePanel(s,t)+'</div>'
 }
 
 function addAction(){
@@ -178,7 +233,8 @@ function insertState(point,source,copy=false){
  revealState()
 }
 function openActions(){
- if(!selected()||dialog.open)return
+ if(!selected()||dialog.open||group.size>1)return
+ switchInspector('actions')
  addAction()
  dialog.querySelector('input')?.focus()
 }
@@ -206,7 +262,7 @@ function installShortcuts(){
  })
  $('#scroll').addEventListener('dblclick',e=>{if(!e.altKey)place(e)})
  details.addEventListener('dblclick',e=>{
-  if(!e.target.closest('button,input,textarea,select,label,summary,a'))openActions()
+  if(inspectorPage==='actions'&&!e.target.closest('button,input,textarea,select,label,summary,a'))openActions()
  })
  board.addEventListener('pointerdown',e=>{
   const row=e.target.closest('.port')
@@ -241,7 +297,8 @@ function installShortcuts(){
   else if(key==='delete'&&group.size>1)run=deleteSelection
   else if(key==='delete'&&si>0)run=removeNode
   else if(key==='f2'&&selected())run=()=>{
-   const field=Array.from(details.querySelectorAll('label')).find(l=>l.firstChild.textContent==='State')?.querySelector('input')
+   switchInspector('state')
+   const field=details.querySelector('#panel-state input')
    field?.focus();field?.select()
   }
   else if(key==='?' )run=fsmHelp
