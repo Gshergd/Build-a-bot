@@ -229,23 +229,8 @@ function wireMachines(client,graphs,adapter){
  return commands
 }
 
-function runtime(adapter){
-  const load=adapter?.load||require,log=adapter?.log||console
-  const {Client,GatewayIntentBits:G,PermissionFlagsBits:F,ChannelType,SlashCommandBuilder}=load('discord.js')
-  const fs=load('node:fs')
-  const flows=load('./flows.json')
-  const graphs=load('./machines.json')
-  const events=graphs.flatMap(c=>c.tracks.flatMap(t=>t.states.flatMap(s=>s.actions.filter(a=>!a.disabled&&a.type==='Set lookout').map(a=>a.event))))
-  const extra=[]
-  if(events.some(e=>e.startsWith('guildMember')||e.startsWith('member')))extra.push(G.GuildMembers)
-  if(events.some(e=>e.startsWith('message')))extra.push(G.GuildMessages,G.MessageContent,G.GuildMessageReactions)
-  if(events.some(e=>e.startsWith('voice')&&!e.startsWith('voiceChannel')))extra.push(G.GuildVoiceStates)
-  if(events.some(e=>e.startsWith('guildBan')))extra.push(G.GuildModeration)
-  if(events.some(e=>e.startsWith('invite')||e==='guildMemberAdd'))extra.push(G.GuildInvites)
-  if(events.some(e=>/^(emoji|sticker)/.test(e)))extra.push(G.GuildExpressions)
-  if(events.some(e=>e.startsWith('guildScheduledEvent')))extra.push(G.GuildScheduledEvents)
-  const client=new Client({intents:[G.Guilds,...extra,...(flows.some(p=>p.event)?[G.GuildMembers]:[])]})
-  const custom=load("./machine.js")(client,graphs)
+function packageCommands(client,flows,load,log){
+  const {SlashCommandBuilder,PermissionFlagsBits:F,ChannelType}=load("discord.js"),fs=load("node:fs")
   const state=fs.existsSync('settings.json')?JSON.parse(fs.readFileSync('settings.json','utf8')):{}
   function commands(p){
     const c=new SlashCommandBuilder().setName(p.cmd).setDescription(p.event?'Set up '+p.name:p.action).setDMPermission(false)
@@ -309,17 +294,36 @@ function runtime(adapter){
       await execute(p,i.guild,m,i)
     }catch(e){log.error(e);if(i.deferred&&!i.replied)await i.editReply('Action failed. Check permissions and settings.').catch(log.error)}
   })
+  return flows.map(commands)
+}
+function runtime(adapter,installPackages){
+  const load=adapter?.load||require,log=adapter?.log||console
+  const {Client,GatewayIntentBits:G}=load('discord.js')
+  const flows=installPackages?load('./flows.json'):[]
+  const graphs=load('./machines.json')
+  const events=graphs.flatMap(c=>c.tracks.flatMap(t=>t.states.flatMap(s=>s.actions.filter(a=>!a.disabled&&a.type==='Set lookout').map(a=>a.event))))
+  const extra=[]
+  if(events.some(e=>e.startsWith('guildMember')||e.startsWith('member')))extra.push(G.GuildMembers)
+  if(events.some(e=>e.startsWith('message')))extra.push(G.GuildMessages,G.MessageContent,G.GuildMessageReactions)
+  if(events.some(e=>e.startsWith('voice')&&!e.startsWith('voiceChannel')))extra.push(G.GuildVoiceStates)
+  if(events.some(e=>e.startsWith('guildBan')))extra.push(G.GuildModeration)
+  if(events.some(e=>e.startsWith('invite')||e==='guildMemberAdd'))extra.push(G.GuildInvites)
+  if(events.some(e=>/^(emoji|sticker)/.test(e)))extra.push(G.GuildExpressions)
+  if(events.some(e=>e.startsWith('guildScheduledEvent')))extra.push(G.GuildScheduledEvents)
+  const client=new Client({intents:[G.Guilds,...extra,...(flows.some(p=>p.event)?[G.GuildMembers]:[])]})
+  const custom=load("./machine.js")(client,graphs)
+  if(installPackages)custom.push(...installPackages(client,flows,load,log))
   client.once('clientReady',async()=>{
-    await client.application.commands.set([...custom,...flows.map(commands)])
+    await client.application.commands.set(custom)
     log.log('Ready as '+client.user.tag)
   })
   if(adapter)return client
   if(!process.env.DISCORD_TOKEN)throw Error('Add DISCORD_TOKEN to .env')
   client.login(process.env.DISCORD_TOKEN)
 }
-function generate(project,token=''){
+function generate(project,token='',includePackages=false){
   const flows=[],files={}
-  for(const d of catalog){
+  if(includePackages)for(const d of catalog){
     const conf=project.flows[d.key]
     if(!conf)continue
     const {key,event,name,action,permission}=d
@@ -327,9 +331,69 @@ function generate(project,token=''){
     files['packages/'+key+'.js']='module.exports = '+d.run.toString().replace(/^async run/,'async function run')+'\n'
   }
   const json=v=>JSON.stringify(v,null,2)+'\n'
-  return {'machines.json':json(project.machines||[]),'machine.js':'module.exports = '+wireMachines.toString(),'index.js':'('+runtime.toString()+')()\n','flows.json':json(flows),...files,
+  return {'machines.json':json(project.machines||[]),'machine.js':'module.exports = '+wireMachines.toString(),'index.js':'('+runtime.toString()+')('+(flows.length?'undefined, '+packageCommands.toString():'')+')\n',...(flows.length?{'flows.json':json(flows),...files}:{}),
     'package.json':json({name:'secretary-bot',private:true,scripts:{start:'node --env-file-if-exists=.env index.js'},engines:{node:'>=22.14'},dependencies:{'discord.js':'^14.22.1'}}),
     '.gitignore':'.env\nnode_modules/\nsettings.json\nglobals.json\nglobals.tmp\n','.env.example':'DISCORD_TOKEN=\n',
     ...token?{'.env':'DISCORD_TOKEN='+token+'\n'}:{},
-    'README.md':'# '+project.name+'\n\nPreserve globals.json between runs. For member lookouts turn on Server Members Intent. For message lookouts turn on Message Content Intent. Invite attribution needs Manage Server and is approximate. Unknown inviters may occur. Deleted messages and reactions depend on cache. Use a dedicated Discord application. Startup replaces its global slash commands. Invite with bot and applications.commands scopes. Enable Server Members Intent for member events. Give only permissions needed for your actions (send messages, embed links, add reactions, manage roles or specific moderation permissions). Put the bot role above roles it manages. Only auto-assign safe roles.\n\nInstall Node 24 LTS. If .env is absent, copy .env.example to .env and set DISCORD_TOKEN. Run npm install then npm start in this directory. Keep this process running on your own machine or host. Preserve settings.json for server-specific destinations. Never share .env.\n\n'+flows.map(p=>'- /'+p.cmd+' — '+p.name+(p.event?' setup (overrides the default channel or role)':'')).join('\n')}
+    'README.md':botReadme(project,flows)}
+}
+
+function botReadme(project,flows){
+ const graphs=project.machines||[]
+ const clean=value=>String(value??'').replace(/[\r\n\t]+/g,' ').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/([\\|`*_[\]~])/g,'\\$1')
+ const rows=[],events=new Set()
+ for(const command of graphs){
+  const home=command.tracks[0].states[0]
+  const fields=home.actions.filter(a=>!a.disabled&&a.type==='Get field').sort((a,b)=>Number(b.required)-Number(a.required))
+  const args=fields.map(a=>a.required?'<'+a.field+'>':'['+a.field+']').join(' ')
+  const usage='/'+command.name+(args?' '+args:'')
+  const access=command.admin?'Administrator':command.permissions?.length?command.permissions.map(p=>clean(p.replace(/([a-z])([A-Z])/g,'$1 $2'))).join(', '):'Everyone'
+  const details=fields.map(a=>'`'+a.field+'` · '+clean(a.kind)+(a.kind==='Channel'&&a.channelType&&a.channelType!=='Any'?' ('+clean(a.channelType)+')':'')+(a.description?' — '+clean(a.description):'')).join('<br>')
+  rows.push('| `'+usage+'` | '+[clean(command.description),details].filter(Boolean).join('<br>')+' | '+access+' | '+(command.private?'Ephemeral':'Public')+' |')
+  for(const t of command.tracks)for(const s of t.states)for(const a of s.actions)if(!a.disabled&&a.type==='Set lookout')events.add(a.event)
+ }
+ for(const f of flows){
+  const args=f.event?(f.key==='auto-role'?' <role>':' <channel>'):f.key==='timeout'?' <member> <minutes> [reason]':['kick','ban'].includes(f.key)?' <member> [reason]':f.key==='clear-messages'?' <amount>':f.key==='poll'?' <question>':''
+  rows.push('| `/'+f.cmd+args+'` | '+clean(f.action||f.name)+' | '+clean(f.permission||'Everyone')+' | '+(f.private||f.event||['kick','ban','timeout','clear-messages'].includes(f.key)?'Ephemeral':'Public')+' |')
+ }
+ const intents=[]
+ if(flows.some(f=>f.event)||[...events].some(e=>/^(guildMember|member)/.test(e)))intents.push('Server Members Intent')
+ if([...events].some(e=>e.startsWith('message')))intents.push('Message Content Intent')
+ const lines=[
+  '# '+clean(project.name),'',
+  'A Discord bot with '+rows.length+' slash command'+(rows.length===1?'':'s')+'. It connects to the Discord Gateway and runs as a continuous background process.','',
+  '## Deployment settings','',
+  '| Setting | Value |','| --- | --- |',
+  '| Language | JavaScript (CommonJS) |',
+  '| Runtime | Node.js 24 LTS recommended, minimum 22.14 |',
+  '| Library | discord.js v14 |',
+  '| Working directory | Repository root (`.`) |',
+  '| Entry point | `index.js` |',
+  '| Build / install command | `npm install --omit=dev` |',
+  '| Start command | `npm start` |',
+  '| Environment secret | `DISCORD_TOKEN` |','',
+  '## Slash commands','',
+  ...(rows.length?['| Command | Description and inputs | Required permissions | Reply |','| --- | --- | --- | --- |',...rows,'',
+  'Angle brackets mark required inputs. Square brackets mark optional inputs. Select values in Discord’s slash-command picker. Members need all permissions listed for a command. Reply visibility applies to interaction responses. Separate channel posts remain visible to the channel.']:['No slash commands configured.']),'',
+  '## Connect Discord','',
+  '1. Create a dedicated bot application in the [Discord Developer Portal](https://discord.com/developers/applications). Startup replaces this application’s global command list.',
+  intents.length?'2. In **Bot → Privileged Gateway Intents**, enable '+intents.map(x=>'**'+x+'**').join(' and ')+'.':'2. The configured events require no privileged gateway intents.',
+  '3. Install the bot on your server with the `bot` and `applications.commands` scopes. Grant the permissions needed for the configured actions. For role changes, place the bot’s role above the roles it manages.',
+  '4. Set `DISCORD_TOKEN` as a secret on your host. For local use, copy `.env.example` to `.env` and enter the token there. Never commit the token or share a ZIP containing it.','',
+  '## Run locally','',
+  'From the folder containing `package.json`, run:','','```sh','npm install --omit=dev','npm start','```','',
+  'Keep the process running. When the log shows `Ready as`, open Discord and type `/` to find the commands.','',
+  '## Hosting options','',
+  'Choose a host that keeps a Node.js process online. This bot does not listen on an HTTP port. Run a single instance and enable automatic restarts.','',
+  '| Host | Cost model | Setup |','| --- | --- | --- |',
+  '| [Oracle Cloud Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) | Free within eligible limits | Use an eligible Linux VM and a process manager. Capacity varies and idle instances may be reclaimed. |',
+  '| [Google Cloud Compute Engine](https://docs.cloud.google.com/free/docs/free-cloud-features) | Free-tier VM allowance | Choose an eligible e2-micro region. Review disk, network and public IP charges before provisioning. |',
+  '| [Render Background Worker](https://render.com/docs/background-workers) | [Paid compute](https://render.com/pricing) | Connect your repo, choose Background Worker, then use the build and start commands above. |',
+  '| [Railway](https://docs.railway.com/pricing) | Paid Hobby plan with usage billing | Deploy the GitHub repo as a persistent service. Set the secret and start command, and keep sleeping disabled. |','',
+  'Check current limits and pricing before deploying. On a VM, install Node.js and use a supervisor such as systemd to restart the bot after reboot.','',
+  '## Persistent data','',
+  'Keep `globals.json`'+(flows.length?' and `settings.json`':'')+' on persistent storage in the working directory. Back up these files before redeploying. Ephemeral disks can erase saved configuration. Keep runtime data out of Git.'
+ ]
+ if(events.has('guildMemberAdd'))lines.push('','Invite attribution needs Manage Server and can be unavailable when multiple people join together.')
+ return lines.join('\n')+'\n'
 }

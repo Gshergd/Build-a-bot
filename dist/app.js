@@ -25,6 +25,8 @@ const sorted=[...catalog].sort((a,b)=>Object.keys(meta).indexOf(a.key)-Object.ke
 const active=d=>project.flows[d.key],cmds=()=>catalog.filter(active).flatMap(d=>[active(d),...active(d).more||[]].map(x=>[d,x.cmd]))
 function mobile(){}
 const page=document.body.dataset.page
+const includePackages=page==='packages'||new URLSearchParams(location.search).get('legacy')==='1'
+const exportFiles=(bot,token='')=>generate(bot,token,includePackages)
 let dirty=false,demoIndex=0,replyIndex=0
 const startKey=new URLSearchParams(location.search).get('package')
 if(catalog.some(d=>d.key===startKey&&active(d)))key=startKey
@@ -104,8 +106,8 @@ function grid(){
  }else if(view==='Commands'){
  html=cmds().map(([d,cmd])=>'<button class="row" onclick="edit(\''+d.key+'\')"><b>/'+esc(cmd)+'</b><span>'+d.name+'</span><small>'+(d.permission||'Everyone')+'</small>'+I('chevron-right')+'</button>').join('')
  }else{
- const files=generate(project)
- if(!files[file])file='flows.json'
+ const files=exportFiles(project)
+ if(!files[file])file='machines.json'
  html='<div class="source"><select onchange="file=this.value;grid()">'+Object.keys(files).map(f=>'<option '+(f===file?'selected':'')+'>'+f+'</option>').join('')+'</select><pre>'+esc(files[file])+'</pre></div>'
  }
  $('#grid').innerHTML=html||'<p class="empty">'+(view==='Commands'?'Enable a package to add commands.':'No matching packages. Try another filter.')+'</p>'
@@ -168,7 +170,7 @@ function switchTo(i){dirty=false;draft=null;category='All packages';view='Packag
 function validToken(t){if(t&&!/^[\w.-]+$/.test(t)){alert('Invalid token characters');return false}return true}
 function validate(){
  let names=new Set()
- if(!Object.keys(project.flows).length&&!project.machines?.length)return 'Create a command first.'
+ if((!includePackages||!Object.keys(project.flows).length)&&!project.machines?.length)return 'Create a command first.'
  for(const c of project.machines||[]){
  if(!/^[a-z0-9_-]{1,32}$/.test(c.name)||names.has(c.name)||c.description.length>100)return 'Check command name or description: '+c.name
  names.add(c.name)
@@ -186,6 +188,7 @@ function validate(){
  if('message'in a&&!a.message.trim()&&a.type!=='Get lookout')return 'A message is empty in '+s.name
  }}
  if(names.size>100)return 'Discord supports up to 100 slash commands.'
+ if(!includePackages)return
  for(const d of catalog){
  const p=project.flows[d.key];if(!p)continue
  if(!/^[a-z0-9_-]{1,32}$/.test(p.cmd)||names.has(p.cmd))return 'Check the slash command for '+d.name+'. Names must be unique and lowercase.'
@@ -201,11 +204,11 @@ $('#export').onclick=()=>{const err=validate();if(err)return toast(err);if(git)r
  $('#token').value=secret}
 function zip(){
  let t=$('#token').value.trim();if(!validToken(t))return
- const bytes=fflate.zipSync(Object.fromEntries(Object.entries(generate(project,t)).map(([k,v])=>[k,fflate.strToU8(v)])))
+ const bytes=fflate.zipSync(Object.fromEntries(Object.entries(exportFiles(project,t)).map(([k,v])=>[k,fflate.strToU8(v)])))
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));a.download=(project.name.replace(/[^\w-]/g,'-')||'bot')+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);dialog.close();secret='';toast('ZIP exported · See README.md for setup')
 }
 function advancedGit(){
- modal('Save to Git','<select id="provider"><option>GitHub</option><option>GitLab</option></select><label>Repository<input id="repo" placeholder="owner/repository"></label><label>Branch<input id="branch" value="main"></label><label>Access token<input id="pat" type="password" autocomplete="off"></label><p>Use a dedicated initialized repository on GitHub.com (Contents read/write) or GitLab.com (project API access). Credentials stay in memory until switching bots or reloading. Commit replaces matching files under secretary-bot/ on this branch. Other files remain.</p><button class="primary wide" id="commit" onclick="commit()">Commit bot files</button><button class="wide" onclick="git=null;delete project.remote;save();document.querySelector(\'#export\').click()">Disconnect and return to ZIP</button><p id="status"></p>')
+ modal('Save to Git','<select id="provider"><option>GitHub</option><option>GitLab</option></select><label>Repository<input id="repo" placeholder="owner/repository"></label><label>Branch<input id="branch" value="main"></label><label>Access token<input id="pat" type="password" autocomplete="off"></label><p>Use a dedicated initialized repository on GitHub.com (Contents read/write) or GitLab.com (project API access). Credentials stay in memory until switching bots or reloading. This writes to the repository root and replaces matching files including README.md and package.json. Other files remain.</p><button class="primary wide" id="commit" onclick="commit()">Commit bot files</button><button class="wide" onclick="git=null;delete project.remote;save();document.querySelector(\'#export\').click()">Disconnect and return to ZIP</button><p id="status"></p>')
  
  const saved=git||project.remote
  if(saved)for(const k of ['provider','repo','branch','pat'])$('#'+k).value=saved[k]||''
@@ -213,6 +216,7 @@ function advancedGit(){
  
 }
 async function commit(){
+ const error=validate();if(error)return $('#status').textContent=error
  const {provider,repo,branch,pat}=Object.fromEntries(['provider','repo','branch','pat'].map(k=>[k,$('#'+k).value.trim()]))
  const status=$('#status'),btn=$('#commit')
  if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||repo.split('/').some(s=>/^\.+$/.test(s))||!pat||!/^\w[\w./-]*$/.test(branch)||branch.includes('..'))return status.textContent='Check repository, branch and access token.'
@@ -225,7 +229,7 @@ async function commit(){
  }
  btn.disabled=true;status.textContent='Committing…'
  try{
- const message='Update Secretary bot',entries=Object.entries(generate(project)).map(([k,v])=>['secretary-bot/'+k,v])
+ const message='V. '+project.name.trim(),entries=Object.entries(exportFiles(project))
  if(gh){
  const head=await api('/commits/'+enc(branch))
  const tree=await api('/git/trees',{base_tree:head.commit.tree.sha,tree:entries.map(([path,content])=>({path,content,type:'blob',mode:'100644'}))})
@@ -380,7 +384,7 @@ async function gitForm(retry=false){
    try{await githubApi('disconnect',{});git=null;await gitForm()}catch(e){notice.textContent=e.message}
   }
   if(!repos.length){notice.textContent='Install the app on a repository with an initial commit, then click Refresh.';return}
-  panel.insertAdjacentHTML('beforeend','<label>Repository<select id="ghRepo">'+repos.map(r=>'<option>'+esc(r.name)+'</option>').join('')+'</select></label><label>Branch<select id="ghBranch"></select></label><p>Commit replaces matching files in secretary-bot/ on the selected branch. Your .env stays private.</p><button id="ghSave" class="outline wide">Remember selection</button><button id="ghPush" class="primary wide">Commit bot files</button>')
+  panel.insertAdjacentHTML('beforeend','<label>Repository<select id="ghRepo">'+repos.map(r=>'<option>'+esc(r.name)+'</option>').join('')+'</select></label><label>Branch<select id="ghBranch"></select></label><p>This writes to the repository root and replaces matching files including README.md and package.json. Your .env stays private.</p><button id="ghSave" class="outline wide">Remember selection</button><button id="ghPush" class="primary wide">Commit bot files</button>')
   const repo=$('#ghRepo'),branch=$('#ghBranch'),push=$('#ghPush'),remember=$('#ghSave')
   if(repos.some(r=>r.name===project.remote?.repo))repo.value=project.remote.repo
   const selection=()=>({provider:'GitHub',repo:repo.value,branch:branch.value})
@@ -403,9 +407,9 @@ async function gitForm(retry=false){
    const remote=selection(),bot=project
    push.disabled=remember.disabled=repo.disabled=branch.disabled=true;notice.textContent='Committing…'
    try{
-    const files=generate(bot,'')
+    const files=exportFiles(bot)
     delete files['.env']
-    const {sha}=await githubApi('commit',{...remote,files})
+    const {sha}=await githubApi('commit',{...remote,files,botName:bot.name})
     if(!sha)throw Error('Commit could not be verified.')
     bot.remote=remote;save()
     notice.innerHTML='<a target="_blank" rel="noopener noreferrer" href="https://github.com/'+esc(remote.repo)+'/commit/'+esc(sha)+'">View commit '+esc(sha.slice(0,7))+' ↗</a>'

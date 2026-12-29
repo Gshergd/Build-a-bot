@@ -138,16 +138,18 @@ async function github(req,env,url,sql,id,get){
   const root='/repos/'+repo
   if(route==='branches')return json({branches:(await api(root+'/branches?per_page=100')).map(b=>b.name)})
   if(route!=='commit'||req.method!=='POST')return json({},405)
-  const {branch,files}=data
+  const {branch,files,botName}=data
+  if(typeof botName!=='string'||!botName.trim()||/[\x00-\x1f\x7f]/.test(botName))return json({error:'Check the bot name and refresh Studio.'},400)
   if(typeof branch!=='string'||!branch||branch.includes('..')||!files||!Object.keys(files).length)return json({},400)
   const tree=[]
   for(const [name,content] of Object.entries(files)){
-   if(!/^[\w.-]+(\/[\w.-]+)*$/.test(name)||name.split('/').some(x=>x==='..'||x==='.'||/^\.(git|env$)/i.test(x)&&!['.gitignore','.env.example'].includes(x))||typeof content!=='string')return json({error:'Invalid export file'},400)
-   tree.push({path:'secretary-bot/'+name,mode:'100644',type:'blob',content})
+   const rootFiles=['index.js','machine.js','machines.json','flows.json','package.json','.gitignore','.env.example','README.md']
+   if(!(rootFiles.includes(name)||/^packages\/[a-z0-9_-]+\.js$/i.test(name))||typeof content!=='string')return json({error:'Invalid export file'},400)
+   tree.push({path:name,mode:'100644',type:'blob',content})
   }
   const head=await api(root+'/commits/'+encodeURIComponent(branch))
   const snapshot=await api(root+'/git/trees',{base_tree:head.commit.tree.sha,tree})
-  const commit=await api(root+'/git/commits',{message:'Update Secretary bot',tree:snapshot.sha,parents:[head.sha]})
+  const commit=await api(root+'/git/commits',{message:'V. '+botName.trim(),tree:snapshot.sha,parents:[head.sha]})
   await api(root+'/git/refs/heads/'+branch.split('/').map(encodeURIComponent).join('/'),{sha:commit.sha,force:false},'PATCH')
   return json({sha:commit.sha})
  }catch(e){
