@@ -32,10 +32,11 @@ function wireMachines(client,graphs){
  const fmt=v=>String(v??'').replace(/\{([^{}]+)\}/g,(m,k)=>String(vars[k]??m))
  const id=v=>fmt(v).replace(/[<#@!&>]/g,'')
  const store=(a,v)=>{vars[a.variable]=v;if(a.scope==='Global'){data.vars[a.variable]=v;persist()}}
+ if(i)vars['on command given']=true
  let state=t.states[0],steps=0
  while(state){
  if(++steps>100)throw Error('Transition limit exceeded')
- let next=state.next
+ let passed=true
  for(const a of state.actions){
  const target=()=>g.channels.cache.get(id(a.channel)),member=()=>g.members.fetch(id(a.user)),text=fmt(a.message)
  const payload={content:text,allowedMentions:{parse:[],users:user?[user.id]:[]}}
@@ -76,11 +77,18 @@ function wireMachines(client,graphs){
  case 'Wait':await new Promise(r=>setTimeout(r,Math.min(300,Number(a.seconds))*1000));break
  case 'Compare':{
  const l=fmt(a.left),r=fmt(a.right)
- if(!({'equals':l===r,'differs':l!==r,'contains':l.includes(r),'greater':+l>+r,'less':+l<+r}[a.operator]))next=state.other
+ if(!({'equals':l===r,'differs':l!==r,'contains':l.includes(r),'greater':+l>+r,'less':+l<+r}[a.operator]))passed=false
  break}
- case 'Has role':if(!(await member()).roles.cache.has(id(a.role)))next=state.other;break
+ case 'Has role':if(!(await member()).roles.cache.has(id(a.role)))passed=false;break
  }
  }
+ const next=state.ports?.find(p=>{
+ if(!p.target)return false
+ if(p.key==='finished')return true
+ if(p.key==='true'||p.key==='false')return passed===(p.key==='true')
+ if(p.key==='on command given')return !!i&&state===t.states[0]
+ return !!vars[p.key]&&vars[p.key]!=='false'
+ })?.target
  state=t.states.find(s=>s.id===next)
  }
  }

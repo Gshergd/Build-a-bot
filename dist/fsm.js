@@ -8,11 +8,11 @@ const actions={
  'Compare':{left:'{Value}',operator:'equals',right:''},'Has role':role,'Wait':{seconds:'1'},
  'Add role':role,'Remove role':role,'Create role':{name:'Member',...variable},'Create channel':{name:'welcome',...variable},'Rename channel':{...to,name:'welcome'},'Set topic':{...to,message:'Welcome!'},'Slowmode':{...to,seconds:'10'},'Set nickname':{...who,name:'Member'},'Timeout':{...who,seconds:'60'}}
 const action=(type,props)=>({type,...actions[type],...props}),uid=()=>crypto.randomUUID()
-function state(name,x,y,items=[]){return {id:uid(),name,x,y,actions:items,next:'',other:''}}
+function state(name,x,y,items=[]){return {id:uid(),name,x,y,actions:items,ports:[]}}
 function track(name,sub=false){
- const a=state(sub?'Event':'Home',45,65,sub?[action('Get lookout',{lookout:watchNames()[0]||''})]:[]),b=state('State 2',325,65)
- a.next=b.id
- return {name,states:[a,b]}
+ const a=state(sub?'Event':'Home',45,65,sub?[action('Get lookout',{lookout:watchNames()[0]||''})]:[])
+
+ return {name,states:[a],locals:sub?[]:['on command given']}
 }
 let ci=0,ti=0,si=0,scaleFSM=1,owner,historyFSM=[]
 const machines=()=>project.machines??=[],command=()=>machines()[ci],branch=()=>command()?.tracks[ti],selected=()=>branch()?.states[si],allActions=()=>machines().flatMap(c=>c.tracks.flatMap(t=>t.states.flatMap(s=>s.actions))),watchNames=()=>[...new Set(allActions().filter(a=>a.type==='Set lookout').map(a=>a.lookout))]
@@ -32,6 +32,7 @@ function welcomeExample(){
  if(machines().some(c=>c.name==='welcome_setup'))return toast('Welcome setup already exists')
  alter(()=>{
  const a=track('Command'),b=track('Greet member',true)
+ for(const t of [a,b])t.states.push(state('State 2',265,65))
  a.states[0].actions=[action('Get field')]
  a.states[1].actions=[action('Say',{message:'Welcome setup completed in {Welcome channel}!'}),action('Set lookout')]
  b.states[0].actions[0].lookout='someone joins'
@@ -41,29 +42,66 @@ function welcomeExample(){
 }
 function chooseGraph(c,t,s=0){ci=c;ti=t;si=s;workspace()}
 function workspace(){
+ cancelWire()
  if(owner!==project){owner=project;ci=ti=si=0;historyFSM=[]}
  $('#project').innerHTML=I('bot')+esc(project.name)+I('chevron-down')
  $('#export').innerHTML=I('download')+' Export bot'
  const list=machines(),c=command(),t=branch(),s=selected()
  $('#tree').innerHTML='<h4>COMMANDS　'+list.length+'</h4><button class="primary wide" onclick="createGraph()">＋ Create</button>'+list.map((m,i)=>'<button class="wide '+(ci===i&&!ti?'selected':'')+'" onclick="chooseGraph('+i+',0)">/ '+esc(m.name)+'</button>'+m.tracks.slice(1).map((x,j)=>'<button class="child '+(ci===i&&ti===j+1?'selected':'')+'" onclick="chooseGraph('+i+','+(j+1)+')">↳ '+esc(x.name)+'</button>').join('')).join('')+(c?'<button class="wide outline" onclick="createGraph(true)">＋ Subfunction</button>':'')+'<hr><button onclick="welcomeExample()">✧ Welcome example</button><button onclick="fsmHelp()">Builder guide</button>'
  $('#bar').innerHTML='<b>'+esc(c?'/'+c.name+'　I　'+t.name:'Canvas')+'</b><span class="grow"></span><button onclick="undoFSM()">Undo</button><button onclick="zoomFSM(-1)">−</button>'+Math.round(scaleFSM*100)+'%<button onclick="zoomFSM(1)">+</button>'+(c?'<button class="outline" onclick="addNode()">＋ State</button>':'')
- $('#board').innerHTML=c?'<svg id="links"></svg>'+t.states.map((v,i)=>'<div data-node="'+i+'" class="node '+(si===i?'chosen':'')+'" style="left:'+v.x+'px;top:'+v.y+'px"><strong>'+esc(v.name)+'</strong>'+v.actions.map(a=>'<div>'+esc(a.type)+'</div>').join('')+'<small>'+(i===0?ti?'LOOKOUT':'COMMAND':v.actions.length+' ACTIONS')+'</small></div>').join(''):'<div class="blank"><h2>Start with a command<span>.</span></h2><p>Create a slash command or explore the welcome example.</p><button class="primary" onclick="createGraph()">＋ Create command</button></div>'
+ $('#board').innerHTML=c?'<svg id="links"></svg>'+t.states.map(nodeHTML).join(''):'<div class="blank"><h2>Start with a command<span>.</span></h2><p>Create a slash command or explore the welcome example.</p><button class="primary" onclick="createGraph()">＋ Create command</button></div>'
  $('#board').style.zoom=scaleFSM
  $('#details').innerHTML=s?inspector(s):'<h4>INSPECTOR</h4><p>Select a state to edit its actions, variables and transitions.</p>'
  document.querySelectorAll('.node').forEach(n=>n.onpointerdown=e=>dragState(e,n))
  if(c){drawLinks();refreshPreview()}
 }
 function zoomFSM(n){scaleFSM=Math.max(.5,Math.min(1.6,scaleFSM+n*.1));workspace()}
+
+let wiring=null
+function nodeHTML(v,i){
+ v.ports??=[]
+ return '<div data-node="'+i+'" class="node '+(si===i?'chosen':'')+'" style="left:'+v.x+'px;top:'+v.y+'px">'+(!i?'<span class="startTag">START</span>':'')+'<strong title="'+v.actions.length+' actions">'+esc(v.name)+'</strong>'+v.ports.map((p,k)=>'<button class="port" title="Choose destination" onclick="wire('+i+','+k+')">'+esc(p.key)+' <b>●</b></button>').join('')+'</div>'
+}
+function wire(i,k){
+ wiring=branch().states[i].ports[k]
+ $('#board').classList.add('wiring')
+ toast('Click a destination state or press Escape')
+}
+function cancelWire(){wiring=null;$('#board').classList.remove('wiring')}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')cancelWire()})
+function setStart(){
+ alter(()=>{
+ const list=branch().states
+ const [gate]=list[0].actions.splice(0,1)
+ const [first]=list.splice(si,1)
+ first.actions.unshift(gate);list.unshift(first);si=0
+ })
+}
+function portEditor(s){
+ const t=branch(),names=new Set(['finished','true','false','user','username','timestamp','channel','server','count','userId','avatar','inviter'])
+ if(!ti&&!si)names.add('on command given')
+ for(const a of allActions())if(a.scope==='Global'&&a.variable)names.add(a.variable)
+ for(const v of t.states)for(const a of v.actions){
+ if(a.variable)names.add(a.variable)
+ if(a.type==='Get lookout')for(const [k,n]of Object.entries(a))if(n&&!['type','lookout'].includes(k))names.add(n)
+ }
+ return (ti&&si?'<button class="outline wide" onclick="setStart()">Make start · move lookout here</button>':'')+
+ '<h4>TRANSITIONS</h4>'+s.ports.map((p,k)=>'<div class="route">'+inputFSM(p,'target',p.key,[['','Unlinked'],...t.states.filter(v=>v!==s).map(v=>[v.id,v.name])])+'<button aria-label="Remove transition" onclick="alter(()=>selected().ports.splice('+k+',1))">×</button></div>').join('')+
+ '<label>Add variable beneath state<select onchange="if(this.value)alter(()=>selected().ports.push({key:this.value,target:&quot;&quot;}))"><option value="">Choose variable…</option>'+[...names].filter(n=>!s.ports.some(p=>p.key===n)).map(n=>'<option>'+esc(n)+'</option>').join('')+'</select></label><p>Click a row, then its destination. First matching linked row wins.</p>'
+}
 function drawLinks(){
  const svg=$('#links');if(!svg)return
- svg.innerHTML=branch().states.map(s=>[s.next,s.other].map((id,i)=>{
- const b=branch().states.find(x=>x.id===id);if(!b)return ''
- const x=s.x+205,y=s.y+28+i*21,z=b.y+28,h=Math.max(42,Math.abs(x-b.x)/2)
- return '<path d="M'+x+' '+y+' C'+(x+h)+' '+y+','+(b.x-h)+' '+z+','+b.x+' '+z+'" stroke="'+(i?'#ff906b':'#ece641')+'" stroke-width="2" fill="none"/><path d="M'+b.x+' '+z+' l-10 -5v10z" fill="#fff"/>'
+ const list=branch().states
+ svg.innerHTML='<defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path fill="#ece641" d="M0 0L8 4L0 8Z"/></marker></defs>'+list.map((s,i)=>s.ports.map((p,k)=>{
+ const b=list.find(v=>v.id===p.target);if(!b)return ''
+ const d=b.x>=s.x?1:-1,x=s.x+(d>0?142:0),end=b.x+(d>0?0:142),y=s.y+35+k*21,z=b.y+12,h=d*Math.max(38,Math.abs(x-end)*.45)
+ return '<path d="M'+x+' '+y+' C'+(x+h)+' '+y+','+(end-h)+' '+z+','+end+' '+z+'" stroke="#ece641" stroke-width="1.6" fill="none" marker-end="url(#tip)"/>'
  }).join('')).join('')
 }
 function dragState(e,n){
  if(e.button!==0)return
+ if(wiring){const p=wiring,dest=branch().states[+n.dataset.node];cancelWire();if(!dest.ports.includes(p))alter(()=>p.target=dest.id);return}
+ if(e.target.closest('.port'))return
  n.setPointerCapture(e.pointerId)
  const i=+n.dataset.node,s=branch().states[i],x=s.x,y=s.y
  let moved=false
@@ -71,9 +109,9 @@ function dragState(e,n){
  s.x=Math.max(4,Math.round(x+(v.clientX-e.clientX)/scaleFSM));s.y=Math.max(4,Math.round(y+(v.clientY-e.clientY)/scaleFSM));n.style.left=s.x+'px';n.style.top=s.y+'px';drawLinks()}
  n.onpointerup=n.onpointercancel=()=>{n.onpointermove=null;si=i;workspace();if(moved)save()}
 }
-function addNode(){alter(()=>{const s=selected(),states=branch().states,n=state('State '+(states.length+1),s.x+280,s.y+(s.next?205:0));if(s.next)n.next=s.next;s.next=n.id;si=states.push(n)-1});$('#board .chosen').scrollIntoView({block:'nearest',inline:'nearest'})}
+function addNode(){insertState([selected().x+195,selected().y])}
 function removeNode(){if(!confirm('Remove this '+(si?'state':ti?'subfunction':'command and its subfunctions')+'?'))return
- alter(()=>{if(si){const [old]=branch().states.splice(si,1);for(const s of branch().states)for(const k of ['next','other'])if(s[k]===old.id)s[k]=old.next;si=0}
+ alter(()=>{if(si){const [old]=branch().states.splice(si,1);for(const s of branch().states)for(const p of s.ports)if(p.target===old.id)p.target='';si=0}
  else if(ti){command().tracks.splice(ti,1);ti=0}else{machines().splice(ci,1);ci=0}})}
 function inputFSM(obj,k,label,options){
  const v=obj[k],index=bindings.push([obj,k])-1
@@ -94,7 +132,7 @@ function inspector(s){
  const vars=[...new Set(['user','username','userId','server','count','timestamp','inviter','avatar','channel',...allActions().map(a=>a.variable).filter(Boolean)])]
  return '<div class="line"><h4>INSPECTOR</h4><button onclick="removeNode()">'+I('trash-2')+'</button></div>'+(!si?(ti?inputFSM(branch(),'name','Function'):inputFSM(command(),'name','Command')+inputFSM(command(),'description')+inputFSM(command(),'admin','Admin only')+inputFSM(command(),'private','Private reply')):'')+inputFSM(s,'name','State')+
  s.actions.map((a,i)=>'<details open><summary>'+esc(a.type)+'</summary>'+Object.keys(a).filter(k=>k!=='type').map(k=>inputFSM(a,k,a.type==='Get lookout'&&k!=='lookout'?k+' → variable':k,k==='event'?Object.entries(watches):k==='lookout'&&a.type!=='Set lookout'?[['','Choose lookout'],...watchNames().map(n=>[n,n])]:choices[k]?.map(n=>[n,n]))).join('')+(a.type==='Get lookout'?'':'<div class="line"><button onclick="moveAction('+i+',-1)">↑</button><button onclick="moveAction('+i+',1)">↓</button><button onclick="alter(()=>selected().actions.splice('+i+',1))">Remove</button></div>')+'</details>').join('')+
- '<button class="wide primary" onclick="addAction()">＋ Add action</button>'+inputFSM(s,'next','Next state',options)+(s.actions.some(a=>['Compare','Has role'].includes(a.type))?inputFSM(s,'other','If false',options):'')+'<p>'+vars.map(v=>'{'+esc(v)+'}').join(' · ')+'</p><div id="out"></div>'
+ '<button class="wide primary" onclick="addAction()">＋ Add action</button>'+portEditor(s)+'<p>'+vars.map(v=>'{'+esc(v)+'}').join(' · ')+'</p><div id="out"></div>'
 }
 function moveAction(i,d){let a=selected().actions;if(i+d<(ti&&si===0?1:0)||i+d>=a.length)return;alter(()=>a.splice(i+d,0,a.splice(i,1)[0]))}
 function addAction(){
@@ -107,4 +145,78 @@ function refreshPreview(){
  const a=selected().actions.find(x=>x.message)
  $('#out').innerHTML=a?'<h4>PREVIEW</h4><div class="chat"><strong>'+esc(project.name)+'</strong> <em>APP</em><div style="border-left:3px solid '+(a.color||'#5865f2')+';padding:8px"><b>'+esc(a.title||'')+'</b><br>'+sample(a.message).replaceAll('{Welcome channel}','#welcome')+'<br><small>'+esc(a.footer||'')+'</small></div></div>':''
 }
-function fsmHelp(){modal('Command studio','<p>Create a command. Add Get field in Home to collect typed inputs. Global values persist per server. Local values last for one run.</p><p>Drag states to arrange them. Next state links them. Compare and Has role select the false exit when a test fails. Add one test per state.</p><p>Set lookout enables a named event. Add a subfunction and select its Get lookout to map event data into variables. Use {user}, {timestamp} or your own names in messages.</p><p>Use IDs or variables for targets. Edit a field and leave it to save. Admin-only is required for server changes and global writes. Use the Welcome example to try it.</p>')}
+function fsmHelp(){modal('Command studio','<p><b>Shortcuts</b><br>Alt-click or double-click canvas · New state<br>N · New state or first command<br>A or double-click inspector space · Actions<br>Drag a row to a state · Connect<br>Alt-drag a row to empty space · Create and connect<br>F2 · Rename state<br>Ctrl/Cmd+D · Duplicate state without links or entry actions<br>Delete · Remove non-start state<br>Ctrl/Cmd+Z · Undo<br>Esc · Cancel link<br>? · Guide</p><p>Create a command. Add on command given beneath Home, create another state, then click the variable row and destination. Finished always matches. True and false use action checks. Other variables match a nonempty truthy value. Add Get field in Home to collect typed inputs. Global values persist per server. Local values last for one run.</p><p>Drag states to arrange them. Next state links them. Compare and Has role select the false exit when a test fails. Add one test per state.</p><p>Set lookout enables a named event. Add a subfunction and select its Get lookout to map event data into variables. Use {user}, {timestamp} or your own names in messages.</p><p>Use IDs or variables for targets. Edit a field and leave it to save. Admin-only is required for server changes and global writes. Use the Welcome example to try it.</p>')}
+
+function boardPoint(x,y){
+ const rect=$('#board').getBoundingClientRect()
+ return [Math.max(4,Math.round((x-rect.left)/scaleFSM)-71),
+         Math.max(40,Math.round((y-rect.top)/scaleFSM)-12)]
+}
+function insertState(point,source,copy=false){
+ alter(()=>{
+  const states=branch().states,original=selected()
+  const items=copy?structuredClone(original.actions.filter(a=>!['Get lookout','Get field'].includes(a.type))):[]
+  const n=state(copy?original.name+' copy':'State '+(states.length+1),...point,items)
+  if(copy)n.ports=original.ports.filter(p=>p.key!=='on command given').map(p=>({key:p.key,target:''}))
+  while(states.some(v=>Math.abs(v.x-n.x)<150&&n.y<v.y+34+21*v.ports.length&&v.y<n.y+34+21*n.ports.length))n.y+=65
+  if(source)source.target=n.id
+  si=states.push(n)-1
+ })
+ $('#board .chosen').scrollIntoView({block:'nearest',inline:'nearest'})
+}
+function openActions(){
+ if(!selected()||dialog.open)return
+ addAction()
+ dialog.querySelector('input')?.focus()
+}
+function installShortcuts(){
+ const board=$('#board'),details=$('#details')
+ if(!board)return
+ board.title='Alt-click or double-click empty space to add a state'
+ details.title='Double-click unused space for actions'
+ function place(e){
+  if(!branch()||e.target!==board)return
+  insertState(boardPoint(e.clientX,e.clientY))
+ }
+ board.addEventListener('click',e=>{if(e.altKey&&e.detail===1)place(e)})
+ board.addEventListener('dblclick',e=>{if(!e.altKey)place(e)})
+ details.addEventListener('dblclick',e=>{
+  if(!e.target.closest('button,input,textarea,select,label,summary,a'))openActions()
+ })
+ board.addEventListener('pointerdown',e=>{
+  const row=e.target.closest('.port')
+  if(!row||e.button!==0)return
+  const port=branch().states[+row.parentElement.dataset.node].ports[Array.from(row.parentElement.querySelectorAll('.port')).indexOf(row)]
+  const finish=v=>{
+   cleanup()
+   if(Math.hypot(v.clientX-e.clientX,v.clientY-e.clientY)<6)return
+   const target=v.target.closest('.node')
+   if(target&&target!==row.parentElement)alter(()=>port.target=branch().states[+target.dataset.node].id)
+   else if(e.altKey&&v.target===board)insertState(boardPoint(v.clientX,v.clientY),port)
+  }
+  function cleanup(){
+   document.removeEventListener('pointerup',finish)
+   document.removeEventListener('pointercancel',cleanup)
+  }
+  document.addEventListener('pointerup',finish)
+  document.addEventListener('pointercancel',cleanup)
+ })
+ document.addEventListener('keydown',e=>{
+  if(dialog.open||!board.getClientRects().length||e.altKey||e.target.closest('input,textarea,select,[contenteditable]'))return
+  const key=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey
+  let run
+  if(ctrl&&key==='z'&&!e.shiftKey)run=undoFSM
+  else if(ctrl&&key==='d'&&selected())run=()=>insertState([selected().x+195,selected().y],null,true)
+  else if(ctrl)return
+  else if(key==='n')run=()=>branch()?addNode():createGraph()
+  else if(key==='a'&&selected())run=openActions
+  else if(key==='delete'&&si>0)run=removeNode
+  else if(key==='f2'&&selected())run=()=>{
+   const field=Array.from(details.querySelectorAll('label')).find(l=>l.firstChild.textContent==='State')?.querySelector('input')
+   field?.focus();field?.select()
+  }
+  else if(key==='?' )run=fsmHelp
+  if(run){e.preventDefault();if(!e.repeat)run()}
+ })
+}
+document.addEventListener('DOMContentLoaded',installShortcuts)
