@@ -1,7 +1,8 @@
 // The preview supplies Discord and filesystem adapters to the exported runtime.
 // No generated text is evaluated, and no Discord or GitHub requests are made.
 async function previewBot(){
- const model=structuredClone(project),files=generate(model,'')
+ // Studio lists only authored command graphs, independent of installed packages.
+ const model=structuredClone({...project,flows:{}}),files=generate(model,'')
  const handlers=new Map(),commands=[],channels=new Map(),members=new Map(),roles=new Map()
  const bot=model.name||'Assistant',now=()=>new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
  let seq=500,active,chosen,busy=false,admin=true,invites=0,view,person,initial=true

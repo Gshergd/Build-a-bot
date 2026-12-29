@@ -16,11 +16,11 @@ function track(name,sub=false){
 }
 let ci=0,ti=0,si=0,scaleFSM=1,owner,historyFSM=[]
 const machines=()=>project.machines??=[],command=()=>machines()[ci],branch=()=>command()?.tracks[ti],selected=()=>branch()?.states[si],allActions=()=>machines().flatMap(c=>c.tracks.flatMap(t=>t.states.flatMap(s=>s.actions))),watchNames=()=>[...new Set(allActions().filter(a=>a.type==='Set lookout').map(a=>a.lookout))]
-function checkpoint(){historyFSM.push(JSON.stringify(machines()));if(historyFSM.length>50)historyFSM.shift()}
+function checkpoint(){historyFSM.push({data:JSON.stringify(machines()),ci,ti,si});if(historyFSM.length>50)historyFSM.shift()}
 function alter(fn){checkpoint();fn();workspace();save()}
-function undoFSM(){if(historyFSM.length){project.machines=JSON.parse(historyFSM.pop());ci=ti=si=0;workspace();save()}}
+function undoFSM(){if(historyFSM.length){const old=historyFSM.pop();project.machines=JSON.parse(old.data);ci=old.ci;ti=old.ti;si=old.si;workspace();save()}}
 function createGraph(sub=false){
- modal(sub?'New subfunction':'Create command','<label>'+(sub?'Function name':'Slash command')+'<input id="graphname" placeholder="'+(sub?'Welcome new members':'/welcome_setup')+'"></label><p>'+(sub?'Choose a named lookout in the event state.':'A Home state and a linked State 2 will be created.')+'</p><button class="primary wide" onclick="makeGraph('+sub+')">Create</button>')
+ modal(sub?'New subfunction':'Create command','<label>'+(sub?'Function name':'Slash command')+'<input id="graphname" placeholder="'+(sub?'Welcome new members':'/welcome_setup')+'"></label><p>'+(sub?'Choose a named lookout in the event state.':'The command starts with one Home state.')+'</p><button class="primary wide" onclick="makeGraph('+sub+')">Create</button>')
 }
 function makeGraph(sub){
  const name=$('#graphname').value.trim().replace(/^\//,'')
@@ -47,12 +47,13 @@ function workspace(){
  $('#project').innerHTML=I('bot')+esc(project.name)+I('chevron-down')
  $('#export').innerHTML=I('download')+' Export bot'
  const list=machines(),c=command(),t=branch(),s=selected()
- $('#tree').innerHTML='<h4>COMMANDS　'+list.length+'</h4><button class="primary wide" onclick="createGraph()">＋ Create</button>'+list.map((m,i)=>'<button class="wide '+(ci===i&&!ti?'selected':'')+'" onclick="chooseGraph('+i+',0)">/ '+esc(m.name)+'</button>'+m.tracks.slice(1).map((x,j)=>'<button class="child '+(ci===i&&ti===j+1?'selected':'')+'" onclick="chooseGraph('+i+','+(j+1)+')">↳ '+esc(x.name)+'</button>').join('')).join('')+(c?'<button class="wide outline" onclick="createGraph(true)">＋ Subfunction</button>':'')+'<hr><button onclick="welcomeExample()">✧ Welcome example</button><button onclick="fsmHelp()">Builder guide</button>'
+ renderCommandTree(list)
  $('#bar').innerHTML='<b>'+esc(c?'/'+c.name+'　I　'+t.name:'Canvas')+'</b><span class="grow"></span><button onclick="undoFSM()">Undo</button><button onclick="zoomFSM(-1)">−</button>'+Math.round(scaleFSM*100)+'%<button onclick="zoomFSM(1)">+</button>'+(c?'<button class="outline" onclick="addNode()">＋ State</button>':'')
+ canvasTools(t)
  $('#board').innerHTML=c?'<svg id="links"></svg>'+t.states.map(nodeHTML).join(''):'<div class="blank"><h2>Start with a command<span>.</span></h2><p>Create a slash command or explore the welcome example.</p><button class="primary" onclick="createGraph()">＋ Create command</button></div>'
- $('#board').style.zoom=scaleFSM
+ $('#board').style.zoom=scaleFSM;positionBoard()
  $('#details').innerHTML=s?inspector(s):'<h4>INSPECTOR</h4><p>Select a state to edit its actions, variables and transitions.</p>'
- document.querySelectorAll('.node').forEach(n=>n.onpointerdown=e=>dragState(e,n))
+ document.querySelectorAll('#board .node').forEach(n=>n.onpointerdown=e=>dragState(e,n))
  if(c){drawLinks();checkGraph()}
 }
 function zoomFSM(n){scaleFSM=Math.max(.5,Math.min(1.6,scaleFSM+n*.1));workspace()}
@@ -91,17 +92,6 @@ function drawLinks(){
  return '<path d="M'+x+' '+y+' C'+(x+h)+' '+y+','+(end-h)+' '+z+','+end+' '+z+'" stroke="#ece641" stroke-width="1.6" fill="none" marker-end="url(#tip)"/>'
  }).join('')).join('')
 }
-function dragState(e,n){
- if(e.button!==0)return
- if(wiring){const p=wiring,dest=branch().states[+n.dataset.node];cancelWire();if(!dest.ports.includes(p))alter(()=>p.target=dest.id);return}
- if(e.target.closest('.port'))return
- n.setPointerCapture(e.pointerId)
- const i=+n.dataset.node,s=branch().states[i],x=s.x,y=s.y
- let moved=false
- n.onpointermove=v=>{if(!moved){checkpoint();moved=true}
- s.x=Math.max(4,Math.round(x+(v.clientX-e.clientX)/scaleFSM));s.y=Math.max(4,Math.round(y+(v.clientY-e.clientY)/scaleFSM));n.style.left=s.x+'px';n.style.top=s.y+'px';drawLinks()}
- n.onpointerup=n.onpointercancel=()=>{n.onpointermove=null;selectOnly(i);if(moved)save()}
-}
 function addNode(){insertState([selected().x+195,selected().y])}
 function removeNode(){if(!si&&!confirm(ti?'Remove this subfunction?':'Remove the command and its subfunctions?'))return
  alter(()=>{if(si){const [old]=branch().states.splice(si,1);for(const s of branch().states)for(const p of s.ports||[])if(p.target===old.id)p.target='';si=0}
@@ -111,6 +101,7 @@ function removeNode(){if(!si&&!confirm(ti?'Remove this subfunction?':'Remove the
  if(command()&&shared.length)(branch().variables??=[]).push(...shared)
 }})}
 function selectOnly(i){
+ group.clear()
  si=i
  document.querySelectorAll('#board .node').forEach((el,k)=>el.classList.toggle('chosen',k===i))
  $('#details').innerHTML=inspector(selected());checkGraph()
@@ -167,12 +158,12 @@ function addNamed(n){dialog.close();expandedAction=action(n);alter(()=>selected(
 function toggleAction(i,el){
  checkpoint();selected().actions[i].disabled=!el.checked;save();checkGraph()
 }
-function fsmHelp(){modal('Command studio','<p><b>Shortcuts</b><br>Right-click state · Choose variable<br>Double-click state · Add defined variables<br>Alt-click or double-click canvas · New state<br>N · New state or first command<br>A or double-click inspector space · Actions<br>Drag a row to a state · Connect<br>Alt-drag a row to empty space · Create and connect<br>F2 · Rename state<br>Ctrl/Cmd+D · Duplicate state without links or entry actions<br>Delete · Remove non-start state<br>Ctrl/Cmd+Z · Undo<br>Esc · Cancel link<br>? · Guide</p><p>Create a command. Right-click Home and choose the command variable, create another state, then click the variable row and destination. Finished always matches. True and false use action checks. Other variables match a nonempty truthy value. Add Get field in Home to collect typed inputs. Global values persist per server. Local values last for one run.</p><p>Drag states to arrange them. Right-click a transition row to disconnect or remove it. Compare and Has role select the false exit when a test fails. Add one test per state.</p><p>Set lookout enables a named event. Add a subfunction and select its Get lookout to map event data into variables. Use {user}, {timestamp} or your own names in messages.</p><p>Use IDs or variables for targets. Edit a field and leave it to save. Admin-only is required for server changes and global writes. Use the Welcome example to try it.</p>')}
+function fsmHelp(){modal('Command studio','<p><b>Shortcuts</b><br>Drag empty space · Pan<br>Shift-drag · Select a rectangle<br>Ctrl/Cmd-click · Toggle a state<br>Ctrl/Cmd+A · Select all<br>Ctrl/Cmd+D · Duplicate selection<br>Right-click state · Choose variable<br>Double-click state · Add defined variables<br>Alt-click or double-click canvas · New state<br>N · New state or first command<br>A or double-click inspector space · Actions<br>Drag a row to a state · Connect<br>Alt-drag a row to empty space · Create and connect<br>F2 · Rename state<br>Ctrl/Cmd+D · Duplicate state without links or entry actions<br>Delete · Remove non-start state<br>Ctrl/Cmd+Z · Undo<br>Esc · Cancel link<br>? · Guide</p><p>Create a command. Right-click Home and choose the command variable, create another state, then click the variable row and destination. Finished always matches. True and false use action checks. Other variables match a nonempty truthy value. Add Get field in Home to collect typed inputs. Global values persist per server. Local values last for one run.</p><p>Drag states to arrange them. Right-click a transition row to disconnect or remove it. Compare and Has role select the false exit when a test fails. Add one test per state.</p><p>Set lookout enables a named event. Add a subfunction and select its Get lookout to map event data into variables. Use {user}, {timestamp} or your own names in messages.</p><p>Use IDs or variables for targets. Edit a field and leave it to save. Admin-only is required for server changes and global writes. Use the Welcome example to try it.</p>')}
 
 function boardPoint(x,y){
  const rect=$('#board').getBoundingClientRect()
- return [Math.max(4,Math.round((x-rect.left)/scaleFSM)-71),
-         Math.max(40,Math.round((y-rect.top)/scaleFSM)-12)]
+ return [Math.round((x-rect.left)/scaleFSM)-71,
+         Math.round((y-rect.top)/scaleFSM)-12]
 }
 function insertState(point,source,copy=false){
  alter(()=>{
@@ -184,7 +175,7 @@ function insertState(point,source,copy=false){
   if(source)source.target=n.id
   si=states.push(n)-1
  })
- $('#board .chosen').scrollIntoView({block:'nearest',inline:'nearest'})
+ revealState()
 }
 function openActions(){
  if(!selected()||dialog.open)return
@@ -194,10 +185,10 @@ function openActions(){
 function installShortcuts(){
  const board=$('#board'),details=$('#details')
  if(!board)return
- board.title='Alt-click or double-click empty space to add a state'
+ board.title='Drag to pan · Shift-drag to select · Alt-click to add a state'
  details.title='Double-click unused space for actions'
  function place(e){
-  if(!branch()||e.target!==board)return
+  if(!branch()||e.target!==board&&e.target!==$('#scroll'))return
   insertState(boardPoint(e.clientX,e.clientY))
  }
  $('#scroll').addEventListener('pointerdown',e=>{
@@ -206,14 +197,14 @@ function installShortcuts(){
   }
  })
  $('#scroll').addEventListener('contextmenu',showVariables)
- setupInspector(details)
+ setupInspector(details);setupCanvas()
  board.addEventListener('dblclick',e=>{
   const node=e.target.closest('.node')
   if(!node||e.target.closest('button'))return
   selectOnly(+node.dataset.node)
   addPorts([...availableVars(true).keys()])
  })
- board.addEventListener('dblclick',e=>{if(!e.altKey)place(e)})
+ $('#scroll').addEventListener('dblclick',e=>{if(!e.altKey)place(e)})
  details.addEventListener('dblclick',e=>{
   if(!e.target.closest('button,input,textarea,select,label,summary,a'))openActions()
  })
@@ -227,7 +218,7 @@ function installShortcuts(){
    if(Math.hypot(v.clientX-e.clientX,v.clientY-e.clientY)<6)return
    const drop=document.elementFromPoint(v.clientX,v.clientY),target=drop?.closest('.node')
    if(target&&target!==row.parentElement)alter(()=>port.target=branch().states[+target.dataset.node].id)
-   else if(e.altKey&&drop===board)insertState(boardPoint(v.clientX,v.clientY),port)
+   else if(e.altKey&&(drop===board||drop===$('#scroll')))insertState(boardPoint(v.clientX,v.clientY),port)
   }
   function cleanup(){
    stopDrag=null
@@ -242,10 +233,12 @@ function installShortcuts(){
   const key=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey
   let run
   if(ctrl&&key==='z'&&!e.shiftKey)run=undoFSM
-  else if(ctrl&&key==='d'&&selected())run=()=>insertState([selected().x+195,selected().y],null,true)
+  else if(ctrl&&key==='d'&&selected())run=duplicateSelection
+  else if(ctrl&&key==='a'&&branch())run=()=>selectMany(branch().states.map(s=>s.id))
   else if(ctrl)return
   else if(key==='n')run=()=>branch()?addNode():createGraph()
   else if(key==='a'&&selected())run=openActions
+  else if(key==='delete'&&group.size>1)run=deleteSelection
   else if(key==='delete'&&si>0)run=removeNode
   else if(key==='f2'&&selected())run=()=>{
    const field=Array.from(details.querySelectorAll('label')).find(l=>l.firstChild.textContent==='State')?.querySelector('input')
@@ -372,7 +365,7 @@ function setupInspector(details){
  handle.setAttribute('aria-label','Resize inspector');handle.setAttribute('aria-orientation','vertical')
  canvas.append(handle)
  const resize=n=>{
-  const w=Math.max(218,Math.min(n,(canvas.parentElement.clientWidth||innerWidth)-440))
+  const w=Math.max(218,Math.min(n,(canvas.parentElement.clientWidth||innerWidth)-$('#tree').offsetWidth-240))
   canvas.parentElement.style.setProperty('--inspector',w+'px')
   handle.setAttribute('aria-valuenow',Math.round(w))
   localStorage.setItem('studio-width',Math.round(w))
@@ -464,7 +457,7 @@ function openStudioMenu(x,y,entries){
   }
   return box
  }
- const first=panel(entries);root.append(first);document.body.append(root)
+ const first=panel(entries);root.append(first);(document.fullscreenElement||document.body).append(root)
  root.ontoggle=e=>{if(e.newState==='closed')root.remove()}
  root.showPopover()
  root.onkeydown=e=>{
@@ -533,6 +526,7 @@ function showVariables(e){
  const node=e.target.closest('.node'),point=boardPoint(e.clientX,e.clientY)
  if(!node)return openStudioMenu(e.clientX,e.clientY,[
   ['New state',()=>insertState(point),!branch()],['New command',()=>createGraph()],['New subfunction',()=>createGraph(true),!command()],['Undo',undoFSM,!historyFSM.length]])
+ if(group.size>1&&group.has(branch().states[+node.dataset.node].id))return openStudioMenu(e.clientX,e.clientY,[['Duplicate selection',duplicateSelection],['Delete selection',deleteSelection]])
  selectOnly(+node.dataset.node)
  const port=e.target.closest('.port')
  if(port){
@@ -584,5 +578,188 @@ function checkGraph(){
   badge.onpointerdown=e=>e.stopPropagation()
   badge.onclick=()=>modal('Check '+esc(s.name),'<p>'+esc(badge.title).replaceAll('\n','<br>')+'</p>')
   el.append(badge)
+ })
+}
+
+// Canvas navigation is local UI state. Only state positions and links are saved.
+const group=new Set(),cameras=new Map()
+let camera={x:0,y:0},selectTool=false
+function renderCommandTree(list){
+ $('#tree').innerHTML='<h4>COMMANDS　'+list.length+'</h4><button class="primary wide" onclick="createGraph()">＋ Create</button>'+
+ list.map((m,i)=>'<section class="commandGroup"><div class="cmdLine '+(i===ci?'current':'')+'"><button onclick="chooseGraph('+i+',0)" class="'+(i===ci&&!ti?'selected':'')+'">/ '+esc(m.name)+'</button><button class="newSub" aria-label="Add subfunction to /'+esc(m.name)+'" title="Add subfunction" onclick="chooseGraph('+i+',0);createGraph(true)">＋</button></div>'+
+ m.tracks.slice(1).map((t,j)=>'<div class="functionBranch"><button class="'+(ci===i&&ti===j+1?'selected':'')+'" onclick="chooseGraph('+i+','+(j+1)+')">'+I('workflow')+'<span>'+esc(t.name)+'</span></button></div>').join('')+'</section>').join('')+
+ '<hr><button onclick="welcomeExample()">✧ Welcome example</button><button onclick="fsmHelp()">Builder guide</button>'
+}
+function canvasTools(t){
+ group.clear()
+ const id=t?.states[0].id
+ if(!cameras.has(id))cameras.set(id,{x:0,y:0})
+ camera=cameras.get(id)
+ $('#bar').insertAdjacentHTML('beforeend','<button id="boxMode" aria-label="Rectangle select" title="Rectangle select (Shift-drag)" aria-pressed="'+selectTool+'" onclick="toggleSelectionTool()">⬚</button><button title="Center start state" aria-label="Center start state" onclick="centerHome()">⌂</button><button id="expandStudio" title="Toggle fullscreen" aria-label="Toggle fullscreen" onclick="toggleStudio()">'+I('maximize')+'</button>')
+}
+function toggleSelectionTool(){
+ selectTool=!selectTool
+ $('#boxMode').setAttribute('aria-pressed',selectTool)
+ $('#scroll').classList.toggle('boxMode',selectTool)
+}
+function toggleStudio(){
+ const panel=$('.fsm')
+ if(document.fullscreenElement===panel)return document.exitFullscreen()
+ if(panel.classList.contains('focusStudio'))return panel.classList.remove('focusStudio')
+ const fallback=()=>panel.classList.add('focusStudio')
+ if(document.fullscreenEnabled&&panel.requestFullscreen)panel.requestFullscreen().catch(fallback)
+ else fallback()
+}
+function positionBoard(){
+ const area=$('#scroll'),board=$('#board')
+ area.scrollTop=area.scrollLeft=0
+ board.style.transform='translate('+camera.x/scaleFSM+'px,'+camera.y/scaleFSM+'px)'
+ area.style.backgroundPosition=camera.x+'px '+camera.y+'px'
+ area.style.backgroundSize=19*scaleFSM+'px '+19*scaleFSM+'px'
+}
+function centerHome(){
+ const home=branch()?.states[0]
+ camera.x=home?$('#scroll').clientWidth/2-(home.x+71)*scaleFSM:0
+ camera.y=home?$('#scroll').clientHeight/2-(home.y+12)*scaleFSM:0
+ positionBoard()
+}
+function revealState(){
+ const r=$('#board .chosen').getBoundingClientRect(),b=$('#scroll').getBoundingClientRect()
+ camera.x+=Math.max(0,b.left+15-r.left)-Math.max(0,r.right+15-b.right)
+ camera.y+=Math.max(0,b.top+40-r.top)-Math.max(0,r.bottom+15-b.bottom)
+ positionBoard()
+}
+function selectMany(ids){
+ if(ids.length<2){
+  const index=branch().states.findIndex(s=>s.id===ids[0])
+  selectOnly(index<0?si:index);return
+ }
+ group.clear();ids.forEach(id=>group.add(id))
+ si=branch().states.findIndex(s=>group.has(s.id))
+ document.querySelectorAll('#board .node').forEach((el,i)=>el.classList.toggle('chosen',group.has(branch().states[i].id)))
+ $('#details').innerHTML='<h4>'+group.size+' STATES SELECTED</h4><button class="wide outline" onclick="duplicateSelection()">Duplicate selection</button><button class="wide outline" onclick="deleteSelection()">Delete selection</button>'+(si===0?'<p>Start stays in place when deleting.</p>':'')
+}
+function deleteSelection(){
+ alter(()=>{
+  const t=branch()
+  group.delete(t.states[0].id)
+  t.states=t.states.filter(s=>!group.has(s.id))
+  for(const s of t.states)for(const p of s.ports)if(group.has(p.target))p.target=''
+  si=0
+ })
+}
+function duplicateSelection(){
+ if(group.size<2)return insertState([selected().x+195,selected().y],null,true)
+ const t=branch(),originals=t.states.filter(s=>group.has(s.id))
+ const ids=new Map(originals.map(s=>[s.id,uid()]))
+ let dy=Math.max(...originals.map(s=>s.y+24+21*s.ports.length))-Math.min(...originals.map(s=>s.y))+48
+ while(originals.some(s=>t.states.some(v=>Math.abs(v.x-s.x)<150&&s.y+dy<v.y+40+21*v.ports.length&&v.y<s.y+dy+40+21*s.ports.length)))dy+=80
+ alter(()=>{
+  si=t.states.length
+  for(const s of originals){
+   const copy=structuredClone(s)
+   copy.id=ids.get(s.id);copy.y+=dy;copy.name+=' copy'
+   copy.actions=copy.actions.filter(a=>!['Get lookout','Get field'].includes(a.type))
+   copy.ports=copy.ports.filter(p=>p.key!==t.commandVariable).map(p=>({...p,target:ids.get(p.target)||''}))
+   t.states.push(copy)
+  }
+ })
+ selectMany([...ids.values()]);revealState()
+}
+function dragState(e,n){
+ if(e.button!==0||e.target.closest('.port'))return
+ const states=branch().states,i=+n.dataset.node,id=states[i].id
+ if(wiring){const p=wiring;cancelWire();if(!states[i].ports.includes(p))alter(()=>p.target=id);return}
+ if(e.ctrlKey||e.metaKey||e.shiftKey){
+  const next=new Set(group.size?group:[selected().id])
+  if(next.has(id))next.delete(id);else next.add(id)
+  selectMany([...next]);return
+ }
+ n.setPointerCapture(e.pointerId)
+ const multi=group.has(id)
+ const nodes=[...document.querySelectorAll('#board .node')]
+ const start=states.flatMap((s,k)=>(multi?group.has(s.id):k===i)?[{s,x:s.x,y:s.y,el:nodes[k]}]:[])
+ let moved=false
+ n.onpointermove=v=>{
+  const dx=v.clientX-e.clientX,dy=v.clientY-e.clientY
+  if(!moved){
+   if(Math.hypot(dx,dy)<3)return
+   checkpoint();moved=true
+   if(!multi)selectOnly(i)
+  }
+  for(const {s,x,y,el} of start){
+   s.x=x+Math.round(dx/scaleFSM);s.y=y+Math.round(dy/scaleFSM)
+   el.style.left=s.x+'px';el.style.top=s.y+'px'
+  }
+  drawLinks()
+ }
+ n.onpointerup=n.onpointercancel=()=>{
+  n.onpointermove=null
+  if(!moved)selectOnly(i)
+  else save()
+ }
+}
+function setupCanvas(){
+ const area=$('#scroll'),left=document.createElement('div'),panel=$('.fsm')
+ left.className='splitter treeGrip';left.tabIndex=0;left.role='separator'
+ left.setAttribute('aria-label','Resize command tree');left.setAttribute('aria-orientation','vertical')
+ $('.fsm .canvas').append(left)
+ const resize=n=>{
+  const w=Math.round(Math.max(130,Math.min(n,(panel.clientWidth||innerWidth)*.36)))
+  panel.style.setProperty('--treeWidth',w+'px')
+  left.setAttribute('aria-valuenow',w);localStorage.setItem('studio-tree-width',w)
+ }
+ resize(+localStorage.getItem('studio-tree-width')||185)
+ left.onpointerdown=e=>{
+  e.preventDefault();left.setPointerCapture(e.pointerId)
+  const x=panel.getBoundingClientRect().left
+  left.onpointermove=v=>resize(v.clientX-x)
+ }
+ left.onlostpointercapture=()=>left.onpointermove=null
+ left.ondblclick=()=>resize(185)
+ left.onkeydown=e=>{
+  if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();resize($('#tree').offsetWidth+(e.key==='ArrowLeft'?-16:16))}
+ }
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!dialog.open){
+   panel.classList.remove('focusStudio')
+   if(group.size)selectOnly(si)
+   if(selectTool)toggleSelectionTool()
+  }
+ })
+ area.addEventListener('pointerdown',e=>{
+  if(!branch()||e.altKey||e.button===2||e.target.closest('.node,button'))return
+  e.preventDefault();cancelWire()
+  const boxMode=e.button===0&&(e.shiftKey||selectTool||e.ctrlKey||e.metaKey)
+  const bounds=area.getBoundingClientRect(),x=camera.x,y=camera.y
+  const rect=document.createElement('div'),ids=e.ctrlKey||e.metaKey?[...(group.size?group:[selected().id])]:[]
+  const nodes=boxMode?[...area.querySelectorAll('.node')].map((el,i)=>({el,id:branch().states[i].id,r:el.getBoundingClientRect()})):[]
+  let hits,moved=false
+  const origin=e.target
+  origin.setPointerCapture(e.pointerId)
+  function move(v){
+   const dx=v.clientX-e.clientX,dy=v.clientY-e.clientY
+   if(!moved&&Math.hypot(dx,dy)<3)return
+   moved=true
+   if(!boxMode){
+    camera.x=x+dx;camera.y=y+dy;area.classList.add('panning');positionBoard();return
+   }
+   if(!rect.isConnected){rect.className='selectionBox';area.append(rect)}
+   const l=Math.min(e.clientX,v.clientX),t=Math.min(e.clientY,v.clientY),w=Math.abs(dx),h=Math.abs(dy)
+   Object.assign(rect.style,{left:l-bounds.left+'px',top:t-bounds.top+'px',width:w+'px',height:h+'px'})
+   hits=new Set(ids)
+   for(const {el,id,r} of nodes){
+    if(r.right>=l&&r.left<=l+w&&r.top<=t+h&&r.bottom>=t)hits.add(id)
+    el.classList.toggle('chosen',hits.has(id))
+   }
+  }
+  function finish(){
+   origin.removeEventListener('pointermove',move);origin.removeEventListener('lostpointercapture',finish)
+   area.classList.remove('panning');rect.remove()
+   if(hits)selectMany([...hits])
+   else if(!moved&&group.size)selectOnly(si)
+  }
+  origin.addEventListener('pointermove',move)
+  origin.addEventListener('lostpointercapture',finish)
  })
 }
