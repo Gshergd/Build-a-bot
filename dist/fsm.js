@@ -100,8 +100,20 @@ function addNode(){insertState([selected().x+195,selected().y])}
 function deleteTreeItem(c,t){
  const m=machines()[c]
  if(!m?.tracks[t])return
- const label=t?'subfunction “'+m.tracks[t].name+'”':'/'+m.name+' and its subfunctions'
- if(!confirm('Delete '+label+'?'))return
+ const kind=t?'subfunction':'command'
+ const name=t?m.tracks[t].name:'/'+m.name
+ const count=m.tracks.length-1
+ const scope=t?' from <strong>/'+esc(m.name)+'</strong>':count?' and '+count+' linked subfunction'+(count===1?'':'s'):''
+ modal('Delete '+kind+'?', '<div class="treeConfirm">'+
+  '<p>Remove <strong>'+esc(name)+'</strong>'+scope+'? All states and actions inside will be removed.</p>'+
+  '<div><button autofocus data-cancel>Cancel</button><button data-delete>'+I('trash-2')+' Delete '+kind+'</button></div></div>')
+ dialog.querySelector('[data-cancel]').onclick=()=>dialog.close()
+ dialog.querySelector('[data-delete]').onclick=()=>{
+  dialog.close()
+  removeTreeItem(c,t,m)
+ }
+}
+function removeTreeItem(c,t,m){
  alter(()=>{
   if(t){
    m.tracks.splice(t,1)

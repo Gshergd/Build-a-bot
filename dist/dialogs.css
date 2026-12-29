@@ -1,12 +1,12 @@
 .studioShell.focusStudio{position:fixed;inset:0;z-index:1000;background:#101114}
-dialog:has(#ghPanel,.pvPick,#pat){width:min(490px,94vw);padding:0;background:#18191d;border:1px solid #393b44;border-radius:14px;color:#f4f5f7;box-shadow:0 22px 72px #000a;max-height:90dvh;overflow:auto}
-dialog:has(#ghPanel,.pvPick,#pat)::backdrop{background:#050609bf;backdrop-filter:blur(6px)}
-dialog:has(#ghPanel,.pvPick,#pat)>.line:first-child{margin:0;padding:14px 19px;display:flex;align-items:center;justify-content:space-between;background:#141519;border-bottom:1px solid #313239}
-dialog:has(#ghPanel,.pvPick,#pat) h2{font:650 17px Inter,sans-serif;letter-spacing:-.4px;margin:0}
-dialog:has(#ghPanel,.pvPick,#pat) button{font:550 12px Inter,sans-serif;min-height:30px;border-radius:6px;box-shadow:none}
-dialog:has(#ghPanel,.pvPick,#pat) svg{height:16px;width:16px;flex:none}
-dialog:has(#ghPanel,.pvPick,#pat) button[aria-label=Close]{color:#b6b9c6;border:1px solid #34363d;padding:6px}
-dialog:has(#ghPanel,.pvPick,#pat) button[aria-label=Close]:hover{background:#393b41;color:white}
+dialog:has(#ghPanel,.pvPick,#pat,.treeConfirm){width:min(490px,94vw);padding:0;background:#18191d;border:1px solid #393b44;border-radius:14px;color:#f4f5f7;box-shadow:0 22px 72px #000a;max-height:90dvh;overflow:auto}
+dialog:has(#ghPanel,.pvPick,#pat,.treeConfirm)::backdrop{background:#050609bf;backdrop-filter:blur(6px)}
+dialog:has(#ghPanel,.pvPick,#pat,.treeConfirm)>.line:first-child{margin:0;padding:14px 19px;display:flex;align-items:center;justify-content:space-between;background:#141519;border-bottom:1px solid #313239}
+dialog:has(#ghPanel,.pvPick,#pat,.treeConfirm) h2{font:650 17px Inter,sans-serif;letter-spacing:-.4px;margin:0}
+dialog:has(#ghPanel,.pvPick,#pat,.treeConfirm) button{font:550 12px Inter,sans-serif;min-height:30px;border-radius:6px;box-shadow:none}
+dialog:has(#ghPanel,.pvPick,#pat,.treeConfirm) svg{height:16px;width:16px;flex:none}
+dialog:has(#ghPanel,.pvPick,#pat,.treeConfirm) button[aria-label=Close]{color:#b6b9c6;border:1px solid #34363d;padding:6px}
+dialog:has(#ghPanel,.pvPick,#pat,.treeConfirm) button[aria-label=Close]:hover{background:#393b41;color:white}
 #ghPanel,.pvPick{padding:18px 20px}
 #ghPanel{font-size:13px;line-height:1.5;color:#c5c8d1}
 #ghPanel .ghAccount,#ghPanel .ghManage,.ghSummary,.ghWarning,.ghActions,.ghAdvanced,.pvCaption,.pvPick footer,.pvSearch{display:flex;align-items:center;gap:10px}
@@ -88,3 +88,12 @@ dialog:has(#pat)>.line:first-child{margin:0 -18px 15px}
 #pvChoices b{font-weight:600}
 #pvHint{font-size:11px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 @media(max-width:500px){.ghDestination{grid-template-columns:1fr}.ghActions{flex-direction:column}.ghActions button{width:100%}.pvGuild #pvReset{font-size:0;gap:0}.pvGuild #pvFields label{flex-basis:100%;order:2}.pvGuild .pvTop label{font-size:10px}}
+
+.treeConfirm p{margin:0;padding:20px;color:#c4c6cf;font:14px/1.6 Inter,sans-serif;overflow-wrap:anywhere}
+.treeConfirm strong{color:white}
+.treeConfirm>div{display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #313239;padding:14px 18px;background:#141519}
+.treeConfirm button{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border:1px solid #41434b;background:#25262d;color:white}
+.treeConfirm button:hover{background:#363841}
+.treeConfirm button[data-delete]{background:#c53947;border-color:#dc4957}
+.treeConfirm button[data-delete]:hover{background:#df4050}
+.treeConfirm button:focus-visible{outline:2px solid #f9e91b;outline-offset:2px}
