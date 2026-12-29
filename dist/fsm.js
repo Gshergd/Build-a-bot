@@ -20,16 +20,25 @@ function checkpoint(){historyFSM.push({data:JSON.stringify(machines()),ci,ti,si}
 function alter(fn){checkpoint();fn();workspace();save()}
 function undoFSM(){if(historyFSM.length){const old=historyFSM.pop();project.machines=JSON.parse(old.data);ci=old.ci;ti=old.ti;si=old.si;workspace();save()}}
 function createGraph(sub=false){
- modal(sub?'New subfunction':'Create command','<label>'+(sub?'Function name':'Slash command')+'<input id="graphname" placeholder="'+(sub?'Welcome new members':'/welcome_setup')+'"></label><p>'+(sub?'Choose a named lookout in the event state.':'The command starts with one Home state.')+'</p><button class="primary wide" onclick="makeGraph('+sub+')">Create</button>')
+
+ modal(sub?'New subfunction':'Create command','<label>'+(sub?'Function name':'Slash command')+'<input id="graphname" oninput="checkGraphName(this)" placeholder="'+(sub?'Welcome new members':'/welcome_setup')+'"><small class="nameLimit"></small></label><p>'+(sub?'Choose a named lookout in the event state.':'Use a single name or a parent and subcommand, like /welcome setup. Each part allows 1-32 lowercase letters, numbers, underscores or hyphens.')+'</p><button class="primary wide" onclick="makeGraph('+sub+')">Create</button>')
+}
+function checkGraphName(input){
+ input.setCustomValidity('')
+ if(!input.placeholder.startsWith('/'))return
+ const name=input.value.trim().replace(/^\//,'')
+ input.nextElementSibling.textContent=pathIssue(name)||name.split(' ').map(part=>[...part].length+' / 32').join(' + ')
 }
 function makeGraph(sub){
  $('.fsm').dataset.pane=''
  const name=$('#graphname').value.trim().replace(/^\//,'')
- if(!name||!sub&&(!/^[a-z0-9_-]{1,32}$/.test(name)||machines().some(x=>x.name===name)))return $('#graphname').setCustomValidity('Choose a unique lowercase slash command.'),$('#graphname').reportValidity()
+ const issue=sub?((!name||command().tracks.some(t=>t.name===name))&&'Enter a unique function name.'):pathIssue(name)
+ if(issue)return $('#graphname').setCustomValidity(issue),$('#graphname').reportValidity()
  dialog.close();alter(()=>{if(sub)ti=command().tracks.push(track(name,true))-1
  else{ci=machines().push({name,admin:true,private:false,description:'',tracks:[track('Command')]})-1;ti=0}si=0})
 }
 function welcomeExample(){
+ if(pathIssue('welcome_setup'))return toast(pathIssue('welcome_setup'))
  if(machines().some(c=>c.name==='welcome_setup'))return toast('Welcome setup already exists')
  alter(()=>{
  const a=track('Command'),b=track('Greet member',true)
@@ -149,7 +158,8 @@ const fieldNames={commandVariable:'On command',variable:'Store in',userId:'User 
 function inputFSM(obj,k,label,options){
  const v=obj[k]??(obj.type==='Get lookout'?'':actions[obj.type]?.[k]??''),index=bindings.push([obj,k,options])-1
  const title=fieldNames[k]||label||k
- const attr=' onchange="changeFSM('+index+',this)"'
+ const max=inputLimit(obj,k)
+ const attr=(max?' maxlength="'+max+'" oninput="showLimit('+index+',this)"':'')+' onchange="changeFSM('+index+',this)"'
  let control
  if(targetKeys.has(k)&&obj.type!=='Get lookout'){
   control='<button class="variableChoice" onclick="targetPicker(event,'+index+')">'+I('braces')+'<span>'+esc(v||'Select '+k+'…')+'</span>'+I('chevron-down')+'</button>'
@@ -162,8 +172,10 @@ function inputFSM(obj,k,label,options){
  }else if(options){
   control='<button class="optionChoice" aria-haspopup="menu" onclick="pickOption(event,'+index+')"><span>'+esc(options.find(([id])=>id===v)?.[1]||v||'None')+'</span>'+I('chevron-down')+'</button>'
  }else if(typeof v==='boolean')control='<input type="checkbox" '+(v?'checked':'')+attr+'>'
- else if(['message','fields','buttons','options','choices'].includes(k))control='<textarea rows="3"'+attr+'>'+esc(v)+'</textarea>'
+ else if(['message','fields','buttons','options','choices','items'].includes(k))control='<textarea rows="3"'+attr+'>'+esc(v)+'</textarea>'
  else control='<input type="'+(k==='color'?'color':'text')+'" value="'+esc(v)+'"'+attr+'>'
+ if(k==='metric')control+='<details class="metricList"><summary>Available metrics</summary>'+metricKeys.map(key=>'<button type="button" onclick="changeFSM('+index+',{tagName:&quot;SELECT&quot;,value:&quot;'+key+'&quot;})">'+key+'</button>').join('')+'</details>'
+ if(max)control+='<small class="charCount">'+countText(obj,k,v,max)+'</small>'
  return '<label class="parameter"><span>'+esc(title)+'</span>'+control+'</label>'
 }
 function pickOption(e,index){
@@ -173,7 +185,12 @@ function pickOption(e,index){
 let bindings=[]
 function changeFSM(i,el){
  const [o,k]=bindings[i];if(o.type)expandedAction=o
- checkpoint();o[k]=el.type==='checkbox'?el.checked:el.value;save()
+ const issue=editIssue(o,k,el.value)
+ if(issue){el.value=o[k];showLimit(i,el);toast(issue);return}
+ if(o===branch()&&ti&&k==='name'&&(!el.value.trim()||command().tracks.some(t=>t!==o&&t.name===el.value))){el.value=o.name;return toast('Choose a unique subfunction name.')}
+ checkpoint()
+ if(o===branch()&&ti&&k==='name')for(const t of command().tracks)for(const state of t.states)for(const a of state.actions)if(a.handler===o.name)a.handler=el.value
+ o[k]=el.type==='checkbox'?el.checked:el.value;save()
  if(el.tagName==='SELECT'||el.type==='checkbox')workspace()
  else{
   if(k==='name'&&(o===branch()||o===command())){
@@ -233,13 +250,14 @@ function statePanel(s,t){
 }
 function inspector(s){
  bindings=[]
- const choices={channelType:['Any','Text','Voice','Category','Forum','Announcement','Stage'],permission:accessFlags,operation:['Add','Subtract','Multiply','Divide','Remainder'],format:['Uppercase','Lowercase','Trim','Length'],kind:['Channel','Role','User','String','Integer','Number','Boolean'],operator:['equals','differs','contains','greater','less']}
+ const choices={answerType:['Text','Role mention'],mode:['Add','Read','Write'],channelType:['Any','Text','Voice','Category','Forum','Announcement','Stage'],permission:accessFlags,operation:['Add','Subtract','Multiply','Divide','Remainder'],format:['Uppercase','Lowercase','Trim','Length'],kind:['Channel','Role','User','String','Integer','Number','Boolean'],operator:['equals','differs','contains','greater','less']}
  const t=branch()
+ command().eventsOnly??=false
  if(!ti)t.commandVariable??='on command given'
- const entry=!si&&!ti?'<section class="inspectBlock"><h4>Command</h4><details class="act" ontoggle="rememberFold(this)" '+(command().collapsed?'':'open')+'><summary>Create command</summary>'+inputFSM(command(),'name','Command')+inputFSM(command(),'description')+inputFSM(command(),'admin','Admin only')+inputFSM(command(),'private','Ephemeral reply')+permissionPanel(command())+inputFSM(t,'commandVariable','On command given → variable')+'</details></section>':''
+ const entry=!si&&!ti?'<section class="inspectBlock"><h4>Command</h4><details class="act" ontoggle="rememberFold(this)" '+(command().collapsed?'':'open')+'><summary>Create command</summary>'+inputFSM(command(),'name','Command')+inputFSM(command(),'description')+inputFSM(command(),'admin','Admin only')+inputFSM(command(),'private','Ephemeral reply')+inputFSM(command(),'eventsOnly','Events only')+permissionPanel(command())+inputFSM(t,'commandVariable','On command given → variable')+'</details></section>':''
  const actions=s.actions.map((a,i)=>actionRow(a,i,choices)).join('')
  return inspectTabs()+'<div role="tabpanel" id="panel-actions" aria-labelledby="tab-actions" '+(inspectorPage==='actions'?'':'hidden')+'>'+entry+
- '<section class="inspectBlock"><div class="inspectHead"><h4>Actions</h4><small>'+s.actions.length+'</small></div>'+(actions||'<small>No actions yet.</small>')+'</section>'+
+ '<section class="inspectBlock"><div class="inspectHead"><h4>Actions</h4><small>'+(!ti&&!si?activeFields(command()).length+' / 25 fields · ':'')+s.actions.length+'</small></div>'+(actions||'<small>No actions yet.</small>')+'</section>'+
  '<section class="inspectBlock"><button class="wide outline" onclick="openActions()">＋ Action Browser</button></section></div>'+
  '<div role="tabpanel" id="panel-state" aria-labelledby="tab-state" '+(inspectorPage==='state'?'':'hidden')+'>'+statePanel(s,t)+'</div>'
 }
@@ -250,7 +268,7 @@ function addAction(){
 }
 function filterAct(q){document.querySelectorAll('#actionList button').forEach(b=>b.style.display=b.textContent.toLowerCase().includes(q.toLowerCase())?'':'none')}
 let expandedAction
-function addNamed(n){dialog.close();expandedAction=blankAction(n)
+function addNamed(n){dialog.close();if(n==='Get field'&&activeFields(command()).length>=25)return toast(fieldCap);expandedAction=blankAction(n)
  if(n==='Get field'){
   const used=selected().actions.filter(a=>a.type===n).map(a=>a.field)
   let name='input',j=2;while(used.includes(name))name='input'+j++
@@ -259,7 +277,9 @@ function addNamed(n){dialog.close();expandedAction=blankAction(n)
 
  alter(()=>selected().actions[n==='Get lookout'?'unshift':'push'](expandedAction))}
 function toggleAction(i,el){
- checkpoint();selected().actions[i].disabled=!el.checked;save();checkGraph()
+ const a=selected().actions[i]
+ if(el.checked&&a.type==='Get field'&&activeFields(command()).length>=25){el.checked=false;return toast(fieldCap)}
+ checkpoint();selected().actions[i].disabled=!el.checked;save();if(a.type==='Get field')workspace();else checkGraph()
 }
 function fsmHelp(){modal('Command studio','<p><b>Shortcuts</b><br>Drag empty space · Pan<br>Shift-drag · Select a rectangle<br>Ctrl/Cmd-click · Toggle a state<br>Ctrl/Cmd+A · Select all<br>Ctrl/Cmd+D · Duplicate selection<br>Right-click state · Choose variable<br>Double-click state · Add defined variables<br>Alt-click or double-click canvas · New state<br>N · New state or first command<br>A or double-click inspector space · Actions<br>Drag a row to a state · Connect<br>Alt-drag a row to empty space · Create and connect<br>F2 · Rename state<br>Ctrl/Cmd+D · Duplicate state without links or entry actions<br>Delete · Remove non-start state<br>Ctrl/Cmd+Z · Undo<br>Esc · Cancel link<br>? · Guide</p><p>Create a command. Right-click Home and choose the command variable, create another state, then click the variable row and destination. Finished always matches. True and false use action checks. Other variables match a nonempty truthy value. Add Get field in Home to collect typed inputs. Global values persist per server. Local values last for one run.</p><p>Drag states to arrange them. Right-click a transition row to disconnect or remove it. Compare and Has role select the false exit when a test fails. Add one test per state.</p><p>Set lookout enables a named event. Add a subfunction and select its Get lookout to map event data into variables. Use {user}, {timestamp} or your own names in messages.</p><p>Use IDs or variables for targets. Edit a field and leave it to save. Admin-only is required for server changes and global writes. Use the Welcome example to try it.</p>')}
 
@@ -367,7 +387,14 @@ function availableVars(defined=false,placeholders=false){
  }
  if(!branch())return vars
  if(!defined)vars.set('lastMessageId','Message ID from the last send or reply in this run.')
- if(ti){const gate=branch().states[0].actions[0];for(const k of eventKeys(allActions().find(a=>a.type==='Set lookout'&&a.lookout===gate?.lookout)?.event))vars.set(k,'Lookout · '+k)}
+ if(ti){
+  const gate=branch().states[0].actions[0]
+  for(const k of eventKeys(gateEvent(gate)))vars.set(k,'Lookout · '+k)
+  if(gate?.lookout==='Scheduled task')for(const t of command().tracks)for(const state of t.states)for(const a of state.actions){
+   if(a.type!=='Schedule task'||a.disabled||a.handler!==branch().name)continue
+   for(const key of a.capture.split(',').map(s=>s.trim()).filter(Boolean))vars.set(key,'Saved task value')
+  }
+ }
  for(const def of definitions())vars.set(def.name,def.scope+' · '+def.kind)
  if(!ti&&(!si||placeholders))vars.set(branch().commandVariable||'on command given','Local · command received')
  for(const a of allActions())if(!a.disabled&&a.scope==='Global'&&a.variable)vars.set(a.variable,'Global · '+a.type)
@@ -457,9 +484,9 @@ function actionRow(a,i,choices){
   'Get lookout':{user:'Event outputs'},
   'Create role':{variable:'Output'},'Create channel':{variable:'Output'}
  }
- const notes={buttons:'Each line: Label | ID | Primary, Secondary, Success or Danger',fields:'Each line: Name | Value | inline',options:'Each line: Label | Value',choices:'One choice per line',filterId:'Match a component ID. Empty matches all.'}
+ const notes={items:a.type==='Ask for input'?'Optional. One value per line maps numbered answers to values.':'Separate choices with |.',handler:'Choose a subfunction with Panel interaction or Scheduled task as its lookout.',capture:'Comma-separated variable names, without braces.',metric:'Use a metric key or a {variable}.',buttons:'Each line: Label | ID | Primary, Secondary, Success or Danger',fields:'Each line: Name | Value | inline',options:'Each line: Label | Value',choices:'One choice per line',filterId:'Match a component ID. Empty matches all.'}
  const body=actionFields(a).map(k=>
-  (sections[a.type]?.[k]?'<h5>'+sections[a.type][k]+'</h5>':'')+inputFSM(a,k,k,k==='event'?Object.entries(watches):choices[k]?.map(n=>[n,n]))+(k==='variable'?fieldToken(a):'')+(notes[k]?'<small class="fieldNote">'+notes[k]+'</small>':'')).join('')
+  (sections[a.type]?.[k]?'<h5>'+sections[a.type][k]+'</h5>':'')+inputFSM(a,k,k,k==='event'?Object.entries(watches):k==='handler'?[['','None'],...command().tracks.slice(1).map(t=>[t.name,t.name])]:choices[k]?.map(n=>[n,n]))+(k==='variable'?fieldToken(a):'')+(notes[k]?'<small class="fieldNote">'+notes[k]+'</small>':'')).join('')
  return '<details class="act" data-action="'+i+'" ontoggle="rememberFold(this)" '+(a.collapsed?'':'open')+'>'+header.replace('<summary ','<summary draggable="'+!fixed+'" ')+body+'</details>'
 }
 function reorder(from,to){
@@ -509,7 +536,7 @@ function setupInspector(details){
  }
  details.ondragend=()=>{clear();source=null}
 }
-const builtins=['lastMessageId','user','username','userId','channel','server','count','timestamp','inviter','avatar','message','role','emoji']
+const builtins=['taskKey','lastMessageId','user','username','userId','channel','server','count','timestamp','inviter','avatar','message','role','emoji']
 const transitions=['finished','true','false']
 const allTracks=()=>machines().flatMap(c=>c.tracks)
 function definitions(){
@@ -596,7 +623,7 @@ function newVariable(scope,done,lookout=false){
  $('#newDef').onsubmit=e=>{
   e.preventDefault()
   const name=$('#defName').value.trim(),scope=lookout?'Global':$('#defScope').value,kind=lookout?'Lookout':$('#defKind').value
-  const reserved=[...allTracks().flatMap(t=>(t.variables||[]).filter(d=>scope==='Global').map(d=>d.name)),...builtins,...transitions,...Object.values(groups()).flat(),...watchNames(),'__proto__','prototype','constructor','on command given']
+  const reserved=[...allTracks().flatMap(t=>(t.variables||[]).filter(d=>scope==='Global').map(d=>d.name)),...builtins,...transitions,...Object.values(groups()).flat(),...watchNames(),...Object.keys(directGates),'__proto__','prototype','constructor','on command given']
   if(!name||/[{}]/.test(name)||reserved.includes(name))return $('#defError').textContent='Choose a unique name without braces.'
   dialog.close()
   alter(()=>{
@@ -632,7 +659,7 @@ function pickVariable(e,index){
  }
  assign.kind=key==='commandVariable'?'Boolean':obj.type==='Get field'?(obj.kind==='Integer'?'Number':obj.kind):['Increment','Random number'].includes(obj.type)?'Number':obj.type==='Create role'?'Role':obj.type==='Create channel'?'Channel':'String'
  const entries=key==='lookout'?
-  [...(obj.type==='Set lookout'?[['＋ New lookout',()=>newVariable('Global',assign,true)]]:[]),...watchNames().map(n=>[n,()=>alter(()=>assign(n))])]:
+  [...(obj.type==='Set lookout'?[['＋ New lookout',()=>newVariable('Global',assign,true)]]:[]),...(obj.type==='Get lookout'?Object.keys(directGates).map(n=>[n,()=>alter(()=>assign(n))]):[]),...watchNames().filter(Boolean).map(n=>[n,()=>alter(()=>assign(n))])]:
   [['＋ New variable',()=>newVariable('Local',assign)],...variableMenus(assign)]
  if(key!=='commandVariable')entries.push(['None',()=>alter(()=>assign('','Local'))])
  openStudioMenu(rect.left,rect.bottom,entries.length?entries:[['Define a Set lookout action first',null,true]])
@@ -664,15 +691,15 @@ function checkGraph(){
  const seen=new Set([t.states[0].id]),queue=[t.states[0]],nodes=new Map(t.states.map(s=>[s.id,s]))
  for(const s of queue)for(const p of s.ports||[])if(nodes.has(p.target)&&!seen.has(p.target)){seen.add(p.target);queue.push(nodes.get(p.target))}
  const names=new Set([...Object.values(groups()).flat(),...transitions,...availableVars(false,true).keys()])
- const defined=new Set(allActions().filter(a=>!a.disabled&&a.type==='Set lookout').map(a=>a.lookout))
+ const defined=new Set([...Object.keys(directGates),...allActions().filter(a=>!a.disabled&&a.type==='Set lookout').map(a=>a.lookout)])
  document.querySelectorAll('#board .node').forEach((el,i)=>{
   el.querySelector('.stateIssue')?.remove()
   const s=t.states[i],errors=[]
   if(!s.name.trim())errors.push('Name this state.')
   if(!seen.has(s.id))errors.push('No path from Start.')
   if(i===0&&ti&&(s.actions[0]?.type!=='Get lookout'||s.actions[0].disabled))errors.push('Add and enable Get lookout.')
-  if(i===0&&!ti&&!/^[a-z0-9_-]{1,32}$/.test(command().name))errors.push('Check the slash command name.')
-  if(!s.ports.length&&!s.actions.some(a=>!a.disabled&&!['Get lookout','Get field'].includes(a.type)))errors.push('Add an action or connect a transition.')
+  if(!i&&!ti){const issue=commandIssue(command());if(issue)errors.push(issue)}
+  if(!(command().eventsOnly&&!ti)&&!s.ports.length&&!s.actions.some(a=>!a.disabled&&!['Get lookout','Get field'].includes(a.type)))errors.push('Add an action or connect a transition.')
   for(const p of s.ports){
    if(!nodes.has(p.target))errors.push(p.key+' needs a destination.')
    if(!names.has(p.key))errors.push('Missing variable: '+p.key)
@@ -681,7 +708,7 @@ function checkGraph(){
    if(a.disabled)continue
    if(a.type==='Set lookout'&&!a.event)errors.push('Select a Discord event.')
    if('lookout' in a&&(!a.lookout||!defined.has(a.lookout)))errors.push('Choose an active lookout.')
-   if(a.type==='Get field'&&!/^[a-z0-9_-]{1,32}$/.test(a.field))errors.push('Check the field name.')
+   const issue=contentIssue(a);if(issue)errors.push(issue)
    if(a.type==='Get lookout')continue
    for(const k of ['variable','message','user','channel','role','name','seconds','max']){
     if(k in a&&!(k==='channel'&&a.reply)&&!String(a[k]).trim())errors.push(a.type+' needs '+k+'.')

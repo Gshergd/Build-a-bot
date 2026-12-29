@@ -192,19 +192,16 @@ function validate(){
  let names=new Set()
  if((!includePackages||!Object.keys(project.flows).length)&&!project.machines?.length)return 'Create a command first.'
  for(const c of project.machines||[]){
- if(!/^[a-z0-9_-]{1,32}$/.test(c.name)||names.has(c.name)||c.description.length>100)return 'Check command name or description: '+c.name
- names.add(c.name)
+ const issue=commandIssue(c);if(issue)return '/'+c.name+' · '+issue
+ names.add(c.name.split(' ')[0])
  if(!c.admin&&!c.permissions?.includes('ManageGuild')&&c.tracks[0].commandScope==='Global')return 'Enable Admin only for global command outputs.'
- const fields=new Set()
  for(const t of c.tracks)for(const s of t.states)for(const a of s.actions){
  if(a.disabled)continue
- const problem=actionProblem(c,a,t===c.tracks[0])
+ const problem=actionProblem(c,a,t===c.tracks[0],t)
  if(problem)return '/'+c.name+' · '+problem
- if(a.type==='Get field'){
- if(!/^[a-z0-9_-]{1,32}$/.test(a.field)||fields.has(a.field)||a.description.length>100||fields.size>=25)return 'Check field names and descriptions on /'+c.name
- fields.add(a.field)}
+
  if('variable' in a&&(!a.variable.trim()||a.variable.length>100))return 'A variable needs a name.'
- if('lookout' in a&&(!a.lookout.trim()||!watchNames().includes(a.lookout)))return 'Choose a named lookout in /'+c.name
+ if('lookout' in a&&(!a.lookout.trim()||!watchNames().includes(a.lookout)&&!(a.type==='Get lookout'&&Object.hasOwn(directGates,a.lookout))))return 'Choose a named lookout in /'+c.name
  if('message'in a&&!a.message.trim()&&a.type!=='Get lookout')return 'A message is empty in '+s.name
  }}
  if(names.size>100)return 'Discord supports up to 100 slash commands.'

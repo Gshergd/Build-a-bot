@@ -1,6 +1,42 @@
 # Studio actions and lookouts
 
-The FSM editor has 47 actions and 61 lookout types. The previous version had 23 actions and 18 lookouts. The lists below distinguish the new entries from the original ones.
+Studio includes 55 actions, 61 configurable Discord events and four automatic lookout types.
+
+## Slash commands and subcommands
+
+Enter `welcome setup` and `welcome test` as two command names. They register under one Discord slash command. Each path has its own Home, fields and permissions. A standalone command called `welcome` would conflict with this group. Rename that command first. Discord permissions on separate subcommands are checked when invoked.
+
+On setup, use two **Get field** actions. Store a Channel as **Welcome channel** and a String as **Greeting**, both Global. Restrict setup to administrators or Manage Server. On test, use **Say** with `{user}, {Greeting}` and leave Ephemeral reply unchecked. Use a member join lookout and **Send message** targeting `{Welcome channel}` for the actual join event.
+
+Command and field names allow 1–32 characters per part. Each description allows 100. An empty description uses the command name or the field's output variable. Each command or subcommand allows 25 enabled options. Each String field accepts 25 distinct choices. Both the name and value of a choice count towards the 8,000-character total across a command and its children.
+
+## Automatic lookouts
+
+In a subfunction, open **Get lookout**. The following triggers work without **Set lookout**. For a listener with no slash command, check **Events only** on the parent and leave the parent Home empty.
+
+- **Direct bot mention** ignores replies and bot messages. Add **Random choice** with five strings separated by `|`, store the result locally and use **Send message** in `{channel}`. In Preview send `@bot`, then try **Send as reply**.
+- **Incoming message** listens for human messages and checks the parent permissions. Compare `{message}` to a text command before running actions. This needs Message Content Intent.
+- **Panel interaction** receives `{customId}`, `{selection}`, `{messageId}`, `{panelOwnerId}` and the clicking user's details. Choose this subfunction in the sending action.
+- **Scheduled task** receives `{taskKey}` and the variables captured by **Schedule task**.
+
+## Interactive panels and data
+
+**Send components V2** and **Send embed** accept up to five buttons on one row. Use **Reply instead** to attach the panel to the interaction response. Select a subfunction bound to **Panel interaction**, set **Only opener**, and customize the private rejection. Expiry is measured in seconds. Zero leaves controls active. In Preview, switch **Test as** to check another member's access.
+
+**Update record** reads, writes or adds a number to a server-specific key. For a simple inventory choose collection `inventory`, key `{userId}:{customId}`, mode **Add** and value `1`. Store the new quantity locally. Use **Send message** with **Reply instead** to confirm the selection privately. Currency and prices require additional logic.
+
+**Ask for input** waits up to 60 seconds for the same user in the same channel. List one value per line to map numbered answers to stored values. Role mention mode accepts a role or `skip`. The remove option attempts to delete the answer. In Preview the answer goes in the chat composer.
+
+## Recurring server updates
+
+1. Restrict the command to Manage Channels. Use **Get field** for an optional prefix, metric and role. **Server statistic** lists the available metric keys. Use a placeholder to choose a metric at runtime.
+2. For an optional expiry check, configure **Check expiry** with the database, collection and date field. It looks up the current guild ID as a string and follows true or false according to the date. Use a host-side `MONGO_URL`. Preview has an **Active expiry date** switch and never contacts MongoDB.
+3. For interactive configuration, bind an embed with buttons to **Panel interaction**. Compare `{customId}` to each button ID. Use **Ask for input** and **Update record** to save answers keyed by message ID and field. Read them back on submit.
+4. Use **Create voice channel** and save its output as **Destination**. Add **Schedule task** with key `{Destination}`, interval `60` and capture list `Destination, Prefix, Metric, Filter`. Use your actual variable names. Each key has an independent schedule.
+5. In its **Scheduled task** subfunction, run **Server statistic** with metric `{Metric}`, role filter `{Filter}` and local output **Total**. Use **Rename channel** on `{Destination}` with `{Prefix}: {Total}`. Unchanged names skip Discord edits. **Run tasks** requests an early refresh. **Cancel task** stops one key. **Delete channel** is a separate action that permanently removes its target.
+6. Use one worker and persistent storage. Tasks use `globals.json` by default. Setting both `TASK_DATABASE` and `MONGO_URL` uses a dedicated MongoDB collection named `studio_tasks` for schedule recovery. This does not import existing Python bot documents. Other variables and panel bindings still use the local file. Preview can advance the scheduler by 60 seconds.
+
+Server statistics require the Server Members and Presence intents. Bans require the bot's Ban Members permission. Discord rate limits can delay updates. Use a dedicated test guild before deployment.
 
 ## Start with /slap
 
@@ -227,10 +263,10 @@ Preview uses simulated events, sample permissions and in-memory state. Verify re
 ## Recommended next additions
 
 1. Modal forms, autocomplete and user, channel and role select components for tickets and setup wizards.
-2. Per-member persistent variables, cooldowns and atomic counters for economy, leveling and games.
-3. Timers, recurring schedules and deferred jobs that survive a restart.
+2. Cooldowns and atomic multi-record transactions.
+3. Calendar scheduling and one-time delayed jobs.
 4. Shared callable functions, return values, error branches and a live state trace for debugging.
-5. Separate button access policies, component expiry and per-user interaction sessions.
+5. Role-specific access rules for individual buttons.
 6. Forum posts, voice occupancy filters, granular channel overwrites, polls and audit-log attribution where Discord exposes it.
 
 ## API references

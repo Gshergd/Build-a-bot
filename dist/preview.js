@@ -10,7 +10,7 @@ async function previewBot(){
  const has=()=>true,perms={has},cache=m=>{m.find=fn=>[...m.values()].find(fn);return m}
  const flags=Object.fromEntries(['Administrator',...accessFlags].map((k,i)=>[k,1n<<BigInt(i)]))
  const granted=new Set(),access={has:flag=>admin||granted.has(flag)}
- const guild={id:'900',name:'The Workshop',ownerId:'201',channels:{cache:cache(channels)},roles:{cache:cache(roles)},
+ const guild={bans:{fetch:async()=>new Map()},id:'900',name:'The Workshop',ownerId:'201',channels:{cache:cache(channels)},roles:{cache:cache(roles)},
   members:{cache:members,fetch:async id=>{if(!members.has(id))throw Error('Choose a member in the preview server.');return members.get(id)}},
   invites:{fetch:async()=>[{code:'demo',uses:invites,inviter:person.user}]},get memberCount(){return members.size+1}}
  const history=(ch,payload)=>{
@@ -23,7 +23,7 @@ async function previewBot(){
  function send(ch,payload,privateReply=false){
   const value=typeof payload==='string'?{content:payload}:payload
   if(value.content?.length>2000||value.embeds?.[0]?.description?.length>4096)throw Error('Message exceeds the Discord length limit.')
-  history(ch,{...value,app:true,privateReply})
+  history(ch,{...value,app:true,privateReply,recipient:person.id})
   const post=ch.posts.at(-1)
   return messageMethods(ch,post)
  }
@@ -34,7 +34,7 @@ async function previewBot(){
    delete:async()=>{ch.posts.splice(ch.posts.indexOf(post),1);messages()},startThread:async({name})=>{channel(name);notice('Thread created: '+name)}}
  }
  function renderComponents(p){
-  return (p.components||[]).map(container=>'<section class="pvV2" style="border-color:#'+container.accent_color.toString(16).padStart(6,'0')+'">'+container.components.map(item=>{
+  return (p.components||[]).map(row=>row.type===1?{components:[row],accent_color:0x5865f2}:row).map(container=>'<section class="pvV2" style="border-color:#'+container.accent_color.toString(16).padStart(6,'0')+'">'+container.components.map(item=>{
    if(item.type===10)return '<div>'+format(item.content).replace(/^## (.*)/,'<strong>$1</strong>')+'</div>'
    if(item.type===14)return '<hr>'
    return item.components.map(b=>b.type===2?'<button data-pvc="'+esc(b.custom_id)+'" data-post="'+p.id+'" class="tone'+b.style+'">'+esc(b.label)+'</button>':'<select data-pvc="'+esc(b.custom_id)+'" data-post="'+p.id+'"><option value="">Choose…</option>'+b.options.map(opt=>'<option value="'+esc(opt.value)+'">'+esc(opt.label)+'</option>').join('')+'</select>').join('')
@@ -44,12 +44,15 @@ async function previewBot(){
   const menu=el.tagName==='SELECT'
   const message={guild,channel:active,id:el.dataset.post}
   let acknowledged=false
-  await emit('interactionCreate',{guild,user:person.user,channel:active,message,customId:el.dataset.pvc,values:menu?[el.value]:[],isButton:()=>!menu,isStringSelectMenu:()=>menu,isChatInputCommand:()=>false,deferUpdate:async()=>{acknowledged=true}})
+  await emit('interactionCreate',{guild,user:person.user,memberPermissions:access,channel:active,message,customId:el.dataset.pvc,values:menu?[el.value]:[],isButton:()=>!menu,isStringSelectMenu:()=>menu,isChatInputCommand:()=>false,deferUpdate:async()=>{acknowledged=true},
+   async deferReply(){this.deferred=true;acknowledged=true},
+   async reply(p){this.replied=true;acknowledged=true;return send(active,p,true)},
+   async editReply(p){return this.reply(p)},async followUp(p){return this.reply(p)}})
   if(!acknowledged)notice('No active lookout matched '+el.dataset.pvc+'.')
  }
  function channel(name,id=String(++seq),dm=false){
   const ch={name,id,dm,posts:[],guild,permissionsFor:()=>perms,send:async p=>send(ch,p),
-   setName:async name=>{ch.name=name;notice('Channel renamed to #'+name);sidebar()},
+   delete:async()=>{channels.delete(ch.id);notice('Deleted #'+ch.name);sidebar()},setName:async name=>{ch.name=name;notice('Channel renamed to #'+name);sidebar()},
    setTopic:async topic=>{ch.topic=topic;notice('Updated #'+ch.name+' topic');sidebar()},
    setRateLimitPerUser:async seconds=>{ch.slow=seconds;notice('Slowmode in #'+ch.name+' · '+seconds+' seconds')},
    bulkDelete:async n=>({size:ch.posts.splice(-n).length})}
@@ -81,6 +84,7 @@ async function previewBot(){
  class Builder{
   constructor(){this.fields=[]}
   setName(v){this.name=v;return this}
+  addSubcommand(fn){const sub=fn(new Builder());sub.name=this.name+' '+sub.name;(this.children??=[]).push(sub);return this}
   setDescription(v){this.description=v;return this}
   setRequired(v){this.required=v;return this}
   setMinValue(v){this.min=v;return this}
@@ -96,14 +100,21 @@ async function previewBot(){
  }
  class Client{
   constructor(){
-   this.user={tag:bot};this.guilds={cache:new Map([[guild.id,guild]])}
-   this.application={commands:{set:async list=>commands.push(...list)}}
+   this.user={tag:bot,id:'999'};this.guilds={cache:new Map([[guild.id,guild]])}
+   this.application={commands:{set:async list=>commands.push(...list.flatMap(c=>c.children||[c]))}}
   }
   on(name,fn){if(!handlers.has(name))handlers.set(name,[]);handlers.get(name).push(fn)}
   once(...args){this.on(...args)}
  }
  const emit=async(name,...args)=>{for(const fn of handlers.get(name)||[])await fn(...args)}
- const adapter={closed:false,log:{log(){},error:e=>notice('Bot error · '+(e.message||e))},load(path){
+ let clock=Date.now(),answer
+ const adapter={closed:false,deadline:()=>!!$p('#pvExpiry')?.checked,
+  ask:()=>new Promise(resolve=>{
+   const input=$p('#pvCmd')
+   $p('#pvRun').disabled=false;$p('#pvFields').replaceChildren();input.classList.remove('bound');input.style.width='';input.disabled=false;input.value='';input.placeholder='Type an answer within 60 seconds';input.focus()
+   const timeout=setTimeout(()=>answer?.(),60000)
+   answer=content=>{clearTimeout(timeout);answer=null;input.value='';resolve(content?{content,delete:async()=>{}}:null)}
+  }),log:{log(){},error:e=>notice('Bot error · '+(e.message||e))},load(path){
   if(path==='discord.js')return {Client,SlashCommandBuilder:Builder,PermissionFlagsBits:flags,ChannelType:{GuildText:0,GuildVoice:2,GuildAnnouncement:5,GuildCategory:4,GuildStageVoice:13,GuildForum:15},GatewayIntentBits:{}}
   if(path==='node:fs')return {existsSync:()=>false,writeFileSync(){},renameSync(){}}
   if(path==='./machine.js')return (client,graphs)=>wireMachines(client,graphs,adapter)
@@ -168,6 +179,19 @@ async function previewBot(){
   $p('#pvReset').onclick=()=>{adapter.closed=true;previewBot()}
   $p('#pvAdmin').onchange=e=>admin=e.target.checked
   $p('#pvMembersToggle').onclick=()=>view.classList.toggle('flipMembers')
+  const controls=document.createElement('div')
+  controls.className='pvTestControls'
+  controls.innerHTML='<h4>Test as</h4><select id="pvActor" aria-label="Test as"></select><label><input type="checkbox" id="pvReply"> Send as reply</label><small>Type @bot to mention the bot.</small>'
+  for(const m of members.values())controls.querySelector('select').append(new Option(m.user.username,m.id))
+  controls.querySelector('select').onchange=e=>{person=members.get(e.target.value);$p('aside footer b').textContent=person.user.username;sidebar();messages()}
+  const used=model.machines.flatMap(c=>c.tracks.flatMap(t=>t.states.flatMap(s=>s.actions.map(a=>a.type))))
+  if(used.includes('Check expiry'))controls.insertAdjacentHTML('beforeend','<label><input id="pvExpiry" type="checkbox"> Active expiry date</label>')
+  if(used.includes('Schedule task')){
+   const step=document.createElement('button');step.textContent='Advance 60 seconds'
+   step.onclick=()=>run(()=>adapter.tick(clock=Math.max(clock,Date.now())+60000))
+   controls.append(step)
+  }
+  $p('#pvPeople').before(controls)
   setupComposer()
   for(const [title,items] of Object.entries(eventGroups)){
    if(title==='Components')continue
@@ -224,9 +248,9 @@ async function previewBot(){
  }
  function messages(){
   const log=$p('#pvLog')
-  log.innerHTML='<div class="pvIntro"><b>'+(active.dm?'@':'#')+'</b><h2>Welcome to '+(active.dm?'@':'#')+esc(active.name)+'!</h2>This is the beginning of your conversation.</div>'+active.posts.map(p=>{
+  log.innerHTML='<div class="pvIntro"><b>'+(active.dm?'@':'#')+'</b><h2>Welcome to '+(active.dm?'@':'#')+esc(active.name)+'!</h2>This is the beginning of your conversation.</div>'+active.posts.filter(p=>!p.privateReply||p.recipient===person.id).map(p=>{
    if(p.notice)return '<div class="pvNotice">'+esc(p.notice)+'</div>'
-   if(p.invocation)return '<div class="pvInvocation">'+avatar('You')+'<b>You</b> used <mark>'+esc(p.content)+'</mark></div>'
+   if(p.invocation)return '<div class="pvInvocation">'+avatar(p.sender)+'<b>'+esc(p.sender)+'</b> used <mark>'+esc(p.content)+'</mark></div>'
    const name=p.app?bot:p.sender||'You'
    return '<article>'+avatar(name,p.app?'app':'')+'<div><b>'+esc(name)+'</b>'+(p.app?' <em>APP</em>':'')+' <time>'+esc(p.time)+'</time><div>'+format(p.content||'')+'</div>'+
     renderComponents(p)+(p.pinned?'📌 ':'')+(p.embeds||[]).map(e=>'<section class="pvEmbed" style="border-color:#'+(e.color||0).toString(16).padStart(6,'0')+'">'+media(e.thumbnail?.url)+(e.author?'<small>'+esc(e.author.name)+'</small>':'')+'<b>'+format(e.title||'')+'</b>'+format(e.description)+(e.fields||[]).map(f=>'<div><b>'+format(f.name)+'</b><br>'+format(f.value)+'</div>').join('')+media(e.image?.url)+'<small>'+esc(e.footer?.text||'')+(e.timestamp?(e.footer?.text?' · ':'')+esc(p.time):'')+'</small></section>').join('')+
@@ -321,7 +345,7 @@ async function previewBot(){
     if(f.kind==='Number')el.step='any'
     if(f.min!=null)el.min=f.min
     if(f.max!=null)el.max=f.max
-    if(f.maxLength)el.maxLength=f.maxLength
+    if(f.kind==='String')el.maxLength=f.maxLength||6000
     el.onfocus=hideChoices
    }
    label.append(el);box.append(label)
@@ -332,6 +356,7 @@ async function previewBot(){
   const cmd=$p('#pvCmd'),form=$p('#pvForm')
   cmd.onclick=()=>{if(chosen)cmd.select();if(cmd.value.startsWith('/'))commandChoices()}
   cmd.oninput=()=>{
+   if(answer)return
    chosen=null;cmd.classList.remove('bound');cmd.style.width='';$p('#pvFields').replaceChildren()
    $p('#pvClear').hidden=!cmd.value
    if(cmd.value.startsWith('/'))commandChoices();else hideChoices()
@@ -358,6 +383,7 @@ async function previewBot(){
   form.onfocusout=e=>{if(!form.contains(e.relatedTarget)&&!$p('#pvChoices').contains(e.relatedTarget))hideChoices()}
   form.onsubmit=e=>{
    e.preventDefault()
+   if(answer){answer(cmd.value.replace(/@([a-z0-9_]+)/gi,(m,name)=>{const role=[...roles.values()].find(r=>r.name===name);return role?'<@&'+role.id+'>':m}));return}
    if(busy)return
    if(chosen)return run(invoke)
    const content=cmd.value.trim()
@@ -366,7 +392,7 @@ async function previewBot(){
    run(async()=>{
     const ch=active
     history(ch,{sender:person.user.username,content})
-    await emit('messageCreate',{guild,author:person.user,member:person,channel:ch,content,id:ch.posts.at(-1).id})
+    await emit('messageCreate',{guild,author:person.user,member:person,channel:ch,content:content.replaceAll('@'+bot,'<@999>').replace(/@bot\b/gi,'<@999>'),reference:$p('#pvReply').checked?{}:null,id:ch.posts.at(-1).id})
     cmd.value='';$p("#pvClear").hidden=true
    })
   }
@@ -374,7 +400,7 @@ async function previewBot(){
  async function run(fn){
   if(busy)return
   hideChoices();busy=true
-  const locks=view.querySelectorAll('#pvForm button,#pvCmd,#pvTrigger,#pvFields input')
+  const locks=view.querySelectorAll('#pvActor,#pvForm button,#pvCmd,#pvTrigger,#pvFields input')
   locks.forEach(b=>b.disabled=true)
   $p('#pvHint').textContent=bot+' is thinking…'
   try{await fn()}catch(e){notice(e.message)}
@@ -382,7 +408,7 @@ async function previewBot(){
    busy=false
    if(!adapter.closed){
     locks.forEach(b=>b.disabled=false)
-    if(fn===invoke){chosen=null;fields(true)}
+    if(fn===invoke||!chosen&&!answer){chosen=null;fields(true)}
     else $p('#pvHint').textContent=chosen?chosen.description+' · Enter to send':'Type / for commands or send a test message'
     sidebar();messages()
    }
@@ -398,13 +424,13 @@ async function previewBot(){
    parts.push(f.name+': '+(input.value))
   })
   const value=k=>args.get(k)?.value??null
-  const interaction={guild,guildId:guild.id,channel:ch,user:person.user,member:person,commandName:chosen.name,createdTimestamp:Date.now(),
+  const interaction={guild,guildId:guild.id,channel:ch,user:person.user,member:person,commandName:chosen.name.split(' ')[0],createdTimestamp:Date.now(),
    isChatInputCommand:()=>true,inCachedGuild:()=>true,memberPermissions:access,
-   options:{get:k=>args.get(k),getString:value,getInteger:value,getChannel:k=>args.get(k)?.channel,getRole:k=>args.get(k)?.role,getUser:k=>args.get(k)?.user},
+   options:{getSubcommand:()=>chosen.name.split(" ")[1],get:k=>args.get(k),getString:value,getInteger:value,getChannel:k=>args.get(k)?.channel,getRole:k=>args.get(k)?.role,getUser:k=>args.get(k)?.user},
    async deferReply(o){this.deferred=true;this.hidden=o.flags===64},
    async reply(p){this.replied=true;return send(ch,p,this.hidden||p.flags===64)},
    async editReply(p){return this.reply(p)},async followUp(p){return this.reply(p)}}
-  history(ch,{invocation:true,content:parts.join(' ')})
+  history(ch,{invocation:true,sender:person.user.username,content:parts.join(' ')})
   await emit('interactionCreate',interaction)
  }
  async function eventTest(){
@@ -412,7 +438,7 @@ async function previewBot(){
   let m=[...members.values()].at(-1)
   if(key==='guildMemberAdd'){invites++;m=member('Riley '+(members.size-2))}
   if(key==='guildMemberRemove'&&m!==person)members.delete(m.id)
-  const obj={guild,channel:ch,user:m.user,member:m,content:$p("#pvMessage").value,id:'301',joinedTimestamp:m.joinedTimestamp}
+  const obj={guild,channel:ch,user:m.user,author:m.user,member:m,content:$p("#pvMessage").value.replace(/@bot\b/gi,'<@999>'),id:'301',joinedTimestamp:m.joinedTimestamp}
   const args=key==='messageReactionRemoveAll'?[obj]:key.startsWith('messageReaction')?[{message:obj,emoji:{name:'👍'}},m.user]:
     key.startsWith('guildMember')?[m]:key.startsWith('channel')?[ch]:[obj]
   if(key==='messageCreate'){history(ch,{sender:m.user.username,content:obj.content});obj.id=ch.posts.at(-1).id}
@@ -449,6 +475,6 @@ async function previewBot(){
   await emit(gateway,...params)
 
  }
- dialog.addEventListener('close',()=>adapter.closed=true,{once:true})
- choose()
+ dialog.addEventListener('close',()=>{adapter.closed=true;answer?.()},{once:true})
+ if(!commands.length&&model.machines?.some(c=>c.eventsOnly)){modal('Preview','');openGuild()}else choose()
 }

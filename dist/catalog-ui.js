@@ -20,11 +20,12 @@ const eventData={
  Messages:['user','username','userId','message','oldMessage','messageId','messageUrl','channel','channelId','emoji','author','deletedCount'],
  Roles:['role','roleId','roleName','oldName','newName','color'],
  Threads:['channel','channelId','channelName','oldName','newName','parentChannel'],
- Components:['user','username','userId','customId','selection','messageId','channel','channelId'],
+ Components:['panelOwnerId','user','username','userId','customId','selection','messageId','channel','channelId'],
  Server:['user','inviteCode','inviter','emoji','oldName','newName','objectId'],Events:['user','objectId','oldName','newName','channel']
 }
 const eventCategory=name=>Object.keys(eventGroups).find(g=>Object.hasOwn(eventGroups[g],name))
 function eventKeys(name){
+ if(name==='scheduled')return ['event','server','taskKey','timestamp']
  if(!name)return []
  const keys=eventData[eventCategory(name)]||[]
  return [...new Set(['event','server','timestamp','count',...keys.filter(k=>{
@@ -40,7 +41,18 @@ function eventKeys(name){
 }
 for(const name of new Set(['event',...Object.values(eventData).flat()]))if(!builtins.includes(name))builtins.push(name)
 const ref={...to,messageId:'{messageId}'},output={scope:'Local',variable:'Result'}
+const metricKeys=['members_and_bots','members_only','bots_only','banned_members','pending_members','members_with_certain_roles','roles_in_the_server','members_without_roles','online_with_certain_roles','offline_with_certain_roles','online_members_(incl_bots)','offline_members_(incl_bots)']
 const newActions={
+ 'Update record':[{collection:'',recordKey:'{userId}',mode:'Add',value:'1',...output},'Read, write or increment a persistent server record. Use placeholders in the key to separate users or items.'],
+ 'Ask for input':[{answerType:'Text',message:'Enter a value.',items:'',max:'80',remove:true,...output},'Prompt the interaction user for a message in this channel. Optional lines map numbered answers to values. Times out after 60 seconds.'],
+ 'Server statistic':[{metric:'members_and_bots',roleFilter:'',...output},'Count members, roles or bans. Use a metric name or a placeholder. Role filters take a role mention or ID.'],
+ 'Schedule task':[{handler:'',taskKey:'',seconds:'60',capture:''},'Repeat a Scheduled task subfunction. Capture a comma-separated list of variable names for this key. Minimum 60 seconds.'],
+ 'Run tasks':[{handler:''},'Run a scheduled subfunction now for each saved key in this server.'],
+ 'Cancel task':[{handler:'',taskKey:'{taskKey}'},'Stop a repeating task by handler and key.'],
+ 'Check expiry':[{database:'',collection:'',property:''},'Branch on a MongoDB date for this server ID. Set MONGO_URL on the host. Accepts ISO and DD/MM/YYYY.'],
+ 'Delete channel':[{channel:''},'Delete a selected channel. Requires Manage Channels.'],
+
+
  'Send components V2':[{...to,reply:false,color:'#5865f2',title:'Choose an option',message:'Hello {user}!',divider:true,buttons:'Continue | continue | Primary',menuId:'',options:''},'Build a Discord container with text, buttons and a select menu.'],
  'Edit message':[{...ref,message:'Updated'},'Change text on a message authored by the bot.'],
  'Delete message':[ref,'Delete a message by its saved ID.'],
@@ -71,7 +83,14 @@ Object.assign(actions['Get field'],{channelType:'Any',choices:'',fallback:''})
 Object.assign(actions['Set lookout'],{filterId:''})
 Object.assign(actions['Send embed'],{reply:false,fields:''})
 Object.assign(actions['Send message'],{reply:false})
+const directGates={'Incoming message':'messageCreate','Direct bot mention':'messageCreate','Panel interaction':'buttonClick','Scheduled task':'scheduled'}
+const gateEvent=gate=>Object.hasOwn(directGates,gate?.lookout)?directGates[gate.lookout]:allActions().find(x=>x.type==='Set lookout'&&x.lookout===gate?.lookout)?.event
+const panelFields={handler:'',ownerOnly:false,denied:'This panel belongs to someone else.',lifetime:'0'}
+Object.assign(actions['Send components V2'],panelFields)
+Object.assign(actions['Send embed'],{buttons:'',...panelFields})
+Object.assign(fieldNames,{handler:'Subfunction',ownerOnly:'Only opener',denied:'Denied reply',lifetime:'Expiry (sec)',recordKey:'Record key',taskKey:'Task key',roleFilter:'Role filter',capture:'Save variables'})
 const actionCategories={
+ 'Data and automation':['Update record','Server statistic','Check expiry','Schedule task','Cancel task','Run tasks','Ask for input','Delete channel'],
  'Inputs and lookouts':['Get field','Set lookout','Get lookout','Disable lookout'],
  'Messages and components':['Say','Send message','Send embed','Send components V2','Direct message','Edit message','Delete message','Pin message','Unpin message','React to message','Typing indicator'],
  'Channels and voice':['Create channel','Rename channel','Set topic','Slowmode','Create thread','Create voice channel','Move member','Disconnect member','Server mute','Server deafen'],
@@ -98,7 +117,7 @@ function targetPicker(e,index){
  const bind=name=>{a[k]='{'+name+'}';expandedAction=a}
  const fields=command().tracks[0].states[0].actions.filter(f=>f.type==='Get field'&&!f.disabled&&(f.scope==='Global'||!ti))
  const rows=fields.filter(f=>f.variable&&(k==='messageId'?f.kind==='String':f.kind.toLowerCase()===k)).map(f=>[f.field+' → '+f.variable,()=>alter(()=>bind(f.variable))])
- if(!ti&&k!=='messageId')rows.unshift(['＋ Add '+k+' field',()=>alter(()=>{
+ if(!ti&&k!=='messageId')rows.unshift(['＋ Add '+k+' field',()=>activeFields(command()).length>=25?toast(fieldCap):alter(()=>{
   let field=k,n=2
   while(fields.some(f=>f.field===field))field=k+n++
   const variable='Selected '+field
@@ -112,10 +131,12 @@ function targetPicker(e,index){
 }
 function actionFields(a){
  if(a.type==='Get lookout'){
-  const name=allActions().find(x=>x.type==='Set lookout'&&x.lookout===a.lookout)?.event
+  const name=gateEvent(a)
   return ['lookout',...eventKeys(name)]
  }
- return Object.keys(a).filter(k=>{
+ return [...new Set([...Object.keys(a),...Object.keys(actions[a.type]||{})])].filter(k=>{
+  if(['ownerOnly','lifetime'].includes(k))return !!a.handler
+  if(k==='denied')return !!a.handler&&a.ownerOnly
   if(['type','disabled','scope','outputs','collapsed'].includes(k))return false
   if(k==='channelType')return a.kind==='Channel'
   if(k==='choices')return a.kind==='String'
@@ -131,31 +152,40 @@ function renderActionList(names){
   return visible.length?'<section><h4>'+heading+'</h4>'+visible.map(n=>'<button class="wide outline" title="'+esc(actionHints[n])+'" onclick="addNamed(this.dataset.actionName)" data-action-name="'+n+'">'+n+'</button>').join('')+'</section>':''
  }).join('')
 }
-function actionProblem(c,a,main){
+function actionProblem(c,a,main,t){
+ const trigger=t?.states[0].actions[0]?.lookout
+ const panel=!main&&trigger==='Panel interaction'
+ const scheduled=!main&&trigger==='Scheduled task'
+ if(a.handler||['Schedule task','Cancel task','Run tasks'].includes(a.type)){
+  const gate=['Schedule task','Cancel task','Run tasks'].includes(a.type)?'Scheduled task':'Panel interaction'
+  if(!a.handler||c.tracks.slice(1).filter(t=>t.name===a.handler&&t.states[0].actions[0]?.lookout===gate&&!t.states[0].actions[0]?.disabled).length!==1)return 'Select one subfunction with the '+gate+' lookout.'
+ }
+ if(a.type==='Server statistic'&&!metricKeys.includes(a.metric)&&!/^\{[^{}]+\}$/.test(a.metric))return 'Choose a server statistic.'
+ if(a.type==='Schedule task'&&(!/^\d+$/.test(a.seconds)||+a.seconds<60||!a.taskKey.trim()))return 'Provide a task key and at least 60 seconds.'
+ if(a.type==='Check expiry'&&(!a.database||!a.collection||!a.property))return 'Choose a database, collection and date property.'
+ if(a.type==='Update record'&&(!a.collection.trim()||!a.recordKey.trim()))return 'Supply a collection and record key.'
+ if(a.type==='Ask for input'&&(!/^\d+$/.test(a.max)||+a.max<1||+a.max>2000))return 'Set the answer limit between 1 and 2,000.'
+ if(a.type==='Ask for input'&&!main&&!panel)return 'Prompts require an interaction.'
+ if(a.handler&&a.ownerOnly&&a.denied?.length>2000)return 'Denied replies allow 2,000 characters.'
+ if(a.handler&&a.lifetime!==undefined&&!/^\d+$/.test(a.lifetime))return 'Use whole seconds for panel expiry, or 0 for no expiry.'
+ if(a.type==='Set lookout'&&Object.hasOwn(directGates,a.lookout))return 'Choose a different lookout name. This one is reserved.'
  if(a.type==='Set lookout'&&!eventCategory(a.event))return 'Choose a Discord event for Set lookout.'
  const requirements={
-  'Create channel':'ManageChannels','Create voice channel':'ManageChannels','Rename channel':'ManageChannels','Set topic':'ManageChannels','Slowmode':'ManageChannels',
+  'Run tasks':'ManageChannels','Delete channel':'ManageChannels','Schedule task':'ManageChannels','Cancel task':'ManageChannels','Create channel':'ManageChannels','Create voice channel':'ManageChannels','Rename channel':'ManageChannels','Set topic':'ManageChannels','Slowmode':'ManageChannels',
   'Add role':'ManageRoles','Remove role':'ManageRoles','Create role':'ManageRoles','Set role color':'ManageRoles','Rename role':'ManageRoles',
   'Timeout':'ModerateMembers','Remove timeout':'ModerateMembers','Set nickname':'ManageNicknames','Reset nickname':'ManageNicknames',
   'Server mute':'MuteMembers','Server deafen':'DeafenMembers','Disconnect member':'MoveMembers','Move member':'MoveMembers',
   'Delete message':'ManageMessages','Pin message':'ManageMessages','Unpin message':'ManageMessages','Edit message':'ManageMessages',
-  'Set lookout':'ManageGuild','Disable lookout':'ManageGuild','Get lookout':'ManageGuild','Direct message':'ManageGuild'
+  'Set lookout':'ManageGuild','Disable lookout':'ManageGuild','Get lookout':Object.hasOwn(directGates,trigger)?null:'ManageGuild','Direct message':'ManageGuild'
  }
  const needs=new Set([requirements[a.type]])
- if(!main||a.scope==='Global'||Object.values(a.outputs||{}).includes('Global'))needs.add('ManageGuild')
+ if(!main&&!panel&&!scheduled&&trigger!=='Incoming message'&&trigger!=='Direct bot mention'||a.scope==='Global'||Object.values(a.outputs||{}).includes('Global'))needs.add('ManageGuild')
  if(!a.reply&&['Send embed','Send message','Send components V2','Typing indicator','React to message','Create thread'].includes(a.type)&&a.channel!=='{channel}')needs.add('ManageMessages')
  if(!c.admin)for(const p of needs)if(p&&!c.permissions?.includes(p))return a.type+' requires '+readable(p)+' or Admin only.'
- if(a.reply&&!main)return 'Channel replies need a command. Select a destination channel instead.'
+ if(a.reply&&!main&&!panel)return 'Channel replies need a command. Select a destination channel instead.'
  if(a.type!=='Get lookout')for(const k of targetKeys)if(k in a&&!a[k]&&!(k==='channel'&&a.reply))return 'Choose '+k+' for '+a.type+'.'
- const rows=k=>String(a[k]||'').split('\n').map(s=>s.trim()).filter(Boolean)
- if(a.type==='Get field'&&a.kind==='String'&&(rows('choices').length>25||rows('choices').some(v=>v.length>100)))return 'Use up to 25 choices of 100 characters each.'
- if(a.type==='Send embed'&&(rows('fields').length>25||rows('fields').some(v=>!v.split('|')[1]?.trim())))return 'Check the embed field lines.'
- if(a.type==='Send components V2'){
-  const ids=rows('buttons').map(v=>v.split('|')[1]?.trim())
-  if(a.menuId)ids.push(a.menuId)
-  if(rows('buttons').length>5||ids.some(v=>!v||v.length>100)||new Set(ids).size!==ids.length)return 'Use up to five buttons with distinct component IDs.'
-  if(!!a.menuId!==!!rows('options').length||rows('options').length>25)return 'Provide a menu ID and 1–25 options together.'
- }
+ return contentIssue(a)
+
 }
 
 function blankAction(type){
@@ -184,6 +214,7 @@ async function copyField(btn){
  catch{window.getSelection().selectAllChildren(btn.querySelector('code'));toast('Press Ctrl/Cmd+C')}
 }
 function slapExample(){
+ if(pathIssue('slap'))return toast(pathIssue('slap'))
  if(machines().some(c=>c.name==='slap'))return toast('Slap example already exists')
  alter(()=>{
   const t=track('Command'),reply=state('Reply',305,65,[action('Say',{message:'{Target} got slapped by {user}!'})])
@@ -192,4 +223,76 @@ function slapExample(){
   ci=machines().push({name:'slap',description:'Give a member a playful slap',admin:false,private:false,tracks:[t]})-1
   ti=si=0;inspectorPage='actions'
  })
+}
+
+const fieldCap='Discord allows 25 enabled fields per command.'
+const commandCap='Discord allows 100 slash commands.'
+const activeFields=c=>c.tracks[0].states[0].actions.filter(a=>a.type==='Get field'&&!a.disabled)
+const validName=s=>!!s&&/^[-_\u02bc\p{L}\p{N}\p{sc=Deva}\p{sc=Thai}]{1,32}$/u.test(s)&&s===s.toLowerCase()
+function pathIssue(name,list=machines(),self){
+ const [root,child,...extra]=name.split(' ')
+ if(!validName(root)||extra.length||child!==undefined&&!validName(child))return 'Use a lowercase name or parent subcommand, 1-32 characters per part.'
+ const siblings=list.filter(x=>x!==self&&x.name.split(' ')[0]===root)
+ if(siblings.some(x=>x.name===name))return 'That command already exists.'
+ if(siblings.some(x=>!child||!x.name.includes(' ')))return 'A slash command cannot also be a subcommand parent.'
+ if(siblings.length>=25)return 'A parent allows 25 subcommands.'
+ if(new Set([...list.filter(x=>x!==self).map(x=>x.name.split(' ')[0]),root]).size>100)return commandCap
+}
+function commandIssue(c){
+ const path=pathIssue(c.name,machines(),c)
+ if(path)return path
+ const root=c.name.split(' ')[0],family=machines().filter(x=>x.name.split(' ')[0]===root)
+ let size=c.name.includes(' ')?2*root.length:0
+ for(const item of family){
+  const error=checkFields(item)
+  if(typeof error==='string')return error
+  size+=error
+ }
+ if(size>8000)return 'Command, fields and choices use '+size+' of 8,000 characters.'
+}
+function checkFields(c){
+ const fields=activeFields(c)
+
+ if(fields.length>25)return fieldCap
+ let size=0
+ for(const o of [c,...fields]){
+  const name=o===c?c.name.split(' ').at(-1):o.field,label=o===c?'Command':'Field '+name
+  if(!validName(name))return label+' needs 1-32 lowercase letters, numbers, underscores or hyphens.'
+  if(o!==c&&fields.some(x=>x!==o&&x.field===name))return label+' name is already used.'
+  const desc=o.description||(o===c?c.name:o.variable)||''
+  if(!desc.trim()||desc.length>100)return label+' needs a description of 1-100 characters or a valid default.'
+  size+=name.length+desc.length
+  if(o.kind==='String'){
+   const choices=(o.choices||'').split('\n').map(v=>v.trim()).filter(Boolean)
+   if(choices.length>25||choices.some(v=>v.length>100)||new Set(choices).size!==choices.length)return label+' allows 25 distinct choices of up to 100 characters each.'
+   size+=choices.reduce((n,v)=>n+2*v.length,0)
+  }
+ }
+ return size
+}
+function inputLimit(o,k){
+ if(o===command())return {name:65,description:100}[k]
+ if(o.type==='Get field')return {field:32,description:100}[k]
+ if(o.type==='Send embed')return {title:256,message:4096,footer:2048,author:256}[k]
+ if(o.type==='Send components V2'&&k==='menuId')return 100
+ if(k==='message'&&['Say','Send message','Direct message','Edit message','Ask for input'].includes(o.type))return 2000
+ if(k==='name'&&o.type)return o.type==='Set nickname'?32:100
+}
+function editIssue(o,k,v){
+ if(o===command()&&k==='name')return pathIssue(v,machines(),o)
+ if(o.type==='Get field'&&k==='field'){
+  if(!validName(v))return 'Use 1-32 lowercase letters, numbers, underscores or hyphens.'
+  if((k==='name'?machines():activeFields(command())).some(x=>x!==o&&x[k]===v))return 'That name is already in use.'
+ }
+ if(k==='description'&&v&&!v.trim())return 'Type a description or leave it empty for the default.'
+}
+function countText(o,k,v,max){
+ if(o===command()&&k==='name')return v.split(' ').map(part=>[...part].length+' / 32').join(' + ')
+ return v.length+' / '+max
+}
+function showLimit(i,el){
+ const [o,k]=bindings[i],issue=editIssue(o,k,el.value)
+ el.nextElementSibling.textContent=issue||countText(o,k,el.value,el.maxLength)
+ el.setAttribute('aria-invalid',String(!!issue))
+ return issue
 }
