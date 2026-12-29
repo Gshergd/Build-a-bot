@@ -4,10 +4,24 @@ const fresh=name=>({name,flows:{}})
 let db={projects:[fresh('Orbit Bot')],index:0},project=db.projects[db.index],key=Object.keys(project.flows)[0]||'welcome',step=2,scale=1,code=false,file='flows.json',timer,secret='',git=null
 const def=()=>catalog.find(d=>d.key===key),conf=()=>project.flows[key],dialog=$('dialog')
 const badge=(n,c)=>'<i style="--c:'+c+'">'+I(n)+'</i>'
-function toast(t){$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',3500)}
+// Native close releases focus immediately. Only delay removing the painted content.
+function afterExit(el,cleanup){
+ const fades=el.getAnimations().filter(a=>a.transitionProperty==='opacity')
+ Promise.allSettled(fades.map(a=>a.finished)).then(cleanup)
+}
+function toast(t){
+ const el=$('#toast')
+ clearTimeout(timer)
+ el.classList.remove('leaving')
+ el.textContent=t
+ timer=setTimeout(()=>{
+  el.classList.add('leaving')
+  afterExit(el,()=>{if(el.classList.contains('leaving'))el.textContent=''})
+ },3500)
+}
 
 function modal(title,html){dialog.innerHTML='<div class="line"><h2>'+title+'</h2><button onclick="dialog.close()" aria-label="Close">'+I('x')+'</button></div>'+html;dialog.showModal()}
-dialog.addEventListener('close',()=>{if(!dialog.open)dialog.replaceChildren()})
+dialog.addEventListener('close',()=>afterExit(dialog,()=>{if(!dialog.open)dialog.replaceChildren()}))
 let category='All packages',query='',view='Packages',draft
 const meta={
 welcome:['hand','Greet new members with a personalized message.','#ffd659'],

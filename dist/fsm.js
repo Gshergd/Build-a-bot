@@ -551,7 +551,14 @@ function openStudioMenu(x,y,entries){
    if(nested){b.setAttribute('aria-haspopup','menu');b.insertAdjacentHTML('beforeend',I('chevron-right'))}
    const reveal=()=>{
     if(box!==root.firstChild)return
-    root.querySelector('.subPanel')?.remove()
+    const previous=root.querySelector('.subPanel')
+    if(previous){
+     if(nested)previous.remove()
+     else{
+      previous.hidden=true
+      afterExit(previous,()=>previous.remove())
+     }
+    }
     box.querySelector('.activeItem')?.classList.remove('activeItem')
     if(!nested)return
     b.classList.add("activeItem");const sub=panel(run);sub.classList.add('subPanel');root.append(sub)
@@ -566,7 +573,7 @@ function openStudioMenu(x,y,entries){
   return box
  }
  const first=panel(entries);root.append(first);(document.fullscreenElement||document.body).append(root)
- root.ontoggle=e=>{if(e.newState==='closed')root.remove()}
+ root.ontoggle=e=>{if(e.newState==='closed')afterExit(root,()=>root.remove())}
  root.showPopover()
  root.onkeydown=e=>{
   const active=document.activeElement,box=active.closest('.menuPanel')||first
