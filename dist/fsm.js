@@ -23,6 +23,7 @@ function createGraph(sub=false){
  modal(sub?'New subfunction':'Create command','<label>'+(sub?'Function name':'Slash command')+'<input id="graphname" placeholder="'+(sub?'Welcome new members':'/welcome_setup')+'"></label><p>'+(sub?'Choose a named lookout in the event state.':'The command starts with one Home state.')+'</p><button class="primary wide" onclick="makeGraph('+sub+')">Create</button>')
 }
 function makeGraph(sub){
+ $('.fsm').dataset.pane=''
  const name=$('#graphname').value.trim().replace(/^\//,'')
  if(!name||!sub&&(!/^[a-z0-9_-]{1,32}$/.test(name)||machines().some(x=>x.name===name)))return $('#graphname').setCustomValidity('Choose a unique lowercase slash command.'),$('#graphname').reportValidity()
  dialog.close();alter(()=>{if(sub)ti=command().tracks.push(track(name,true))-1
@@ -43,12 +44,12 @@ function welcomeExample(){
  ci=machines().push({name:'welcome_setup',description:'Choose the welcome channel',admin:true,private:false,tracks:[a,b]})-1;ti=si=0
  })
 }
-function chooseGraph(c,t,s=0){ci=c;ti=t;si=s;workspace()}
+function chooseGraph(c,t,s=0){$('.fsm').dataset.pane='';ci=c;ti=t;si=s;workspace()}
 function workspace(){
  cancelWire()
  if(owner!==project){owner=project;ci=ti=si=0;historyFSM=[]}
- $('#project').innerHTML=I('bot')+esc(project.name)+I('chevron-down')
- $('#export').innerHTML=I('download')+' Export bot'
+ $('#project').innerHTML=I('bot')+'<span>'+esc(project.name)+'</span>'+I('chevron-down')
+ $('#export').innerHTML=I('download')+'<span>Export bot</span>'
  const list=machines(),c=command(),t=branch(),s=selected()
  renderCommandTree(list)
  $('#bar').innerHTML='<b>'+esc(c?'/'+c.name+'　I　'+t.name:'Canvas')+'</b><span class="grow"></span><button onclick="undoFSM()">Undo</button><button onclick="zoomFSM(-1)">−</button>'+Math.round(scaleFSM*100)+'%<button onclick="zoomFSM(1)">+</button>'+(c?'<button class="outline" onclick="addNode()">＋ State</button>':'')
@@ -126,6 +127,7 @@ function removeNode(){
  })
 }
 function selectOnly(i){
+ $('.fsm').dataset.pane=''
  group.clear()
  si=i
  document.querySelectorAll('#board .node').forEach((el,k)=>el.classList.toggle('chosen',k===i))
@@ -687,12 +689,17 @@ function renderCommandTree(list){
  m.tracks.slice(1).map((t,j)=>'<div class="functionBranch"><button class="'+(ci===i&&ti===j+1?'selected':'')+'" onclick="chooseGraph('+i+','+(j+1)+')">'+I('workflow')+'<span>'+esc(t.name)+'</span></button>'+trash(i,j+1,t.name)+'</div>').join('')+'</section>').join('')+
  '<hr><button onclick="welcomeExample()">✧ Welcome example</button><button onclick="slapExample()">✧ Slap example</button><button onclick="fsmHelp()">Builder guide</button>'
 }
+function togglePane(which){
+ const panel=$('.fsm')
+ panel.dataset.pane=panel.dataset.pane===which?'':which
+}
 function canvasTools(t){
  group.clear()
  const id=t?.states[0].id
  if(!cameras.has(id))cameras.set(id,{x:0,y:0})
  camera=cameras.get(id)
- $('#bar').insertAdjacentHTML('beforeend','<button id="boxMode" aria-label="Rectangle select" title="Rectangle select (Shift-drag)" aria-pressed="'+selectTool+'" onclick="toggleSelectionTool()">⬚</button><button title="Center start state" aria-label="Center start state" onclick="centerHome()">⌂</button><button id="expandStudio" title="Toggle fullscreen" aria-label="Toggle fullscreen" onclick="toggleStudio()">'+I('maximize')+'</button>')
+ $('#bar').insertAdjacentHTML('afterbegin','<button class="paneToggle" onclick="togglePane(&quot;tree&quot;)" aria-label="Commands">'+I('panel-left')+'</button>')
+ $('#bar').insertAdjacentHTML('beforeend','<button class="paneToggle" onclick="togglePane(&quot;details&quot;)" aria-label="Inspector">'+I('sliders-horizontal')+'</button>'+ '<button id="boxMode" aria-label="Rectangle select" title="Rectangle select (Shift-drag)" aria-pressed="'+selectTool+'" onclick="toggleSelectionTool()">⬚</button><button id="homeTool" title="Center start state" aria-label="Center start state" onclick="centerHome()"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8"><circle cx="12" cy="12" r="7"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg></button><button id="expandStudio" title="Toggle fullscreen" aria-label="Toggle fullscreen" onclick="toggleStudio()">'+I('maximize')+'</button>')
 }
 function toggleSelectionTool(){
  selectTool=!selectTool
@@ -702,7 +709,7 @@ function toggleSelectionTool(){
 function toggleStudio(){
  const panel=$('.fsm')
  if(document.fullscreenElement===panel)return document.exitFullscreen()
- if(panel.classList.contains('focusStudio'))return panel.classList.remove('focusStudio')
+ if(panel.classList.contains('focusStudio'))return panel.dataset.pane='';panel.classList.remove('focusStudio')
  const fallback=()=>panel.classList.add('focusStudio')
  if(document.fullscreenEnabled&&panel.requestFullscreen)panel.requestFullscreen().catch(fallback)
  else fallback()

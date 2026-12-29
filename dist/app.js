@@ -25,6 +25,12 @@ const sorted=[...catalog].sort((a,b)=>Object.keys(meta).indexOf(a.key)-Object.ke
 const active=d=>project.flows[d.key],cmds=()=>catalog.filter(active).flatMap(d=>[active(d),...active(d).more||[]].map(x=>[d,x.cmd]))
 function mobile(){}
 const page=document.body.dataset.page
+if(page==='studio'){
+ document.body.classList.toggle('legacyView',location.search.includes('legacy=1'))
+ $('#tokensTool').innerHTML=I('braces')+'<span>Placeholders</span>'
+ $('#previewBot').innerHTML=I('play')+'<span>Preview</span>'
+ $('#workspaceMenu').addEventListener('click',()=>$('#workspaceMenu').hidePopover())
+}
 const includePackages=page==='packages'||new URLSearchParams(location.search).get('legacy')==='1'
 const exportFiles=(bot,token='')=>generate(bot,token,includePackages)
 let dirty=false,demoIndex=0,replyIndex=0
@@ -40,13 +46,13 @@ function uninstall(){
  dirty=false;draft=null;enable(key,false)
 }
 function render(){
- save();if(dirty)$('#saved').textContent='Unsaved changes'
+ save();if(dirty)indicator()
  if(page==='index'){
  $('#features').innerHTML=sorted.slice(0,4).map(d=>'<a href="packages.html?find='+encodeURIComponent(d.name)+'">'+badge(meta[d.key][0],meta[d.key][2])+'<h3>'+d.name+'</h3><p>'+meta[d.key][1]+'</p></a>').join('')
  demo(0);return
  }
  $('#project').innerHTML=I('bot')+'<span>'+esc(project.name)+'</span>'+I('chevron-down')
- $('#export').innerHTML=I('download')+'Export bot'
+ $('#export').innerHTML=I('download')+'<span>Export bot</span>'
  if(page==='packages'){
  $('#compact').textContent=$('#grid').classList.contains('dense')?'Card view':'Compact view'
  $('#filters').innerHTML=[...new Set(['All packages','Installed',...catalog.map(d=>d.group)])].map(g=>'<button class="'+(category===g?'chosen':'')+'" onclick="category=this.textContent;render()">'+g+'</button>').join('')
@@ -64,7 +70,7 @@ function render(){
  if(view==='Settings')drawSettings()
  else{$('#panel').innerHTML='<small>Saved configuration</small><div id="grid"></div>';grid();preview()}
 }
-function changed(){dirty=true;$('#saved').textContent='Unsaved changes'}
+function changed(){dirty=true;indicator()}
 if(page==='packages')query=$('#search').value=new URLSearchParams(location.search).get('find')||''
 if(page==='studio'&&$('#panel')){
  $('#panel').addEventListener('input',e=>{if(view==='Settings')changed()})
@@ -249,6 +255,16 @@ const login=$('#login'),params=new URLSearchParams(location.search)
 let signed=false,revision=0,last='',pending=false,failed='',saving
 function indicator(){
  const s=$('#saved')
+ if(page==='studio'){
+  const label=failed?'Retry save':dirty?'Unsaved':pending?'Saving…':'Saved'
+  s.dataset.status=failed?'error':dirty?'dirty':pending?'busy':'saved'
+  s.title=failed|| (dirty?'Save changes in Settings':pending?'Saving changes…':'All changes saved to your account')
+  s.setAttribute('aria-label',s.title)
+  s.innerHTML=I(failed?'rotate-ccw':dirty?'pencil':pending?'rotate-ccw':'cloud-check')+'<span>'+label+'</span>'
+  s.disabled=!failed
+  s.onclick=failed?()=>{failed='';save()}:null
+  return
+ }
  s.textContent=failed|| (dirty?'Unsaved changes':pending?'Saving…':'✓ Cloud saved')
  s.onclick=failed?()=>{failed='';save()}:null
 }
@@ -317,7 +333,7 @@ async function start(){
  project=db.projects[db.index];key=catalog.some(d=>d.key===startKey&&active(d))?startKey:Object.keys(project.flows)[0]
  render()
  document.querySelector('main').hidden=false
- const link=document.createElement('button');link.className='outline gitlink';link.textContent='GitHub';link.onclick=gitForm;($('#previewBot')||$('#export')).before(link)
+ const link=document.createElement('button');link.className='outline gitlink';link.title='GitHub';link.setAttribute('aria-label','GitHub');link.innerHTML=(page==='studio'?I('git-branch'):'')+'<span>GitHub</span>';link.onclick=gitForm;($('#previewBot')||$('#export')).before(link)
  if(params.has('github')){
   history.replaceState(null,'',location.pathname)
   gitForm(params.get('github'))

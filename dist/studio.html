@@ -1,32 +1,20 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>My Bot I The Secretary</title>
-<link rel="stylesheet" href="style.css?v=events34"><link rel="icon" href="https://gshergd.github.io/site-assets/favicon.png"><link rel="stylesheet" href="studio.css?v=events34"><link rel="stylesheet" href="universal.css?v=events34"><link rel="stylesheet" href="preview.css?v=events34"></head>
-<body data-page="studio"><header class="site-header">
-            <div class="container nav-shell" id="site-nav">
-                <a class="brand" href="index.html" aria-label="The Secretary home">
-                    <img src="https://gshergd.github.io/site-assets/favicon.png" alt="" />
-                    <span>The <em>Secretary</em></span>
-                </a>
-
-                <nav class="nav-links" id="primary-nav" aria-label="Primary navigation"><a href="index.html">Home</a><a href="packages.html">Package library</a><a class="active" href="studio.html">Studio</a><a href="https://docs.thesecretary.xyz">Docs</a></nav>
-
-                <div class="nav-actions">
-                    <button id="login" class="button button-primary button-small"></button>
-                </div>
-
-                <button class="nav-toggle" id="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" aria-label="Open navigation">
-                    <span></span><span></span><span></span>
-                </button>
-            </div>
-        </header><main class="wrap" hidden><div class="projectbar"><button id="project"></button><a href="packages.html" class="outline">Packages</a><span class="grow"></span><button class="outline" onclick="showPlaceholders()">Placeholders</button><small id="saved"></small><button class="outline" id="previewBot" onclick="previewBot()">Preview</button><button class="primary" id="export"></button></div><div class="fsm" hidden><aside id="tree"></aside><div class="canvas"><div id="bar"></div><div id="scroll"><div id="board"></div></div></div><aside id="details"></aside></div><div class="desk"><aside><h4>INSTALLED <span id="total"></span></h4><div id="installed"></div><a href="packages.html">＋ Add packages</a></aside><section class="editor"><a class="jump" href="#monitor">Preview ↓</a><nav id="tabs"></nav><div id="panel"></div></section><section id="monitor" class="monitor"><div class="line"><h4>DISCORD PREVIEW</h4><span class="live">● Live</span></div><div id="preview"></div><div id="samples"></div></section></div></main><footer class="footer">
-            <div class="container">
-                <div class="footer-grid">
-                    <div><div class="footer-brand"><img src="https://gshergd.github.io/site-assets/favicon.png" alt="" /> The Secretary</div><p class="footer-copy">A complete Discord operations platform for communities that care about organization, automation, and reliable staff workflows.</p></div>
-                    <div><h3>Product</h3><div class="footer-links"><a href="https://thesecretary.xyz/dashboard">Dashboard</a><a href="https://thesecretary.xyz/premium">Premium</a><a href="https://thesecretary.xyz/webhook">Webhook</a><a href="https://top.gg/bot/1382221868869746739">Top.gg</a></div></div>
-                    <div><h3>Resources</h3><div class="footer-links"><a href="https://docs.thesecretary.xyz">Documentation</a><a href="https://hub.thesecretary.xyz/status/">Status</a><a href="https://thesecretary.xyz/invite">Discord support</a><a href="https://gshergd.github.io/">About the developer</a></div></div>
-                    <div><h3>Legal</h3><div class="footer-links"><a href="https://thesecretary.xyz/privacy-policy">Privacy Policy</a><a href="https://thesecretary.xyz/terms-of-service">Terms of Service</a></div></div>
-                </div>
-                <div class="footer-bottom"><span>© 2026 The Secretary. Built for Discord communities.</span><a href="https://gshergd.github.io/">Designed and developed by Gshergd Luvinski</a></div>
-            </div>
-        </footer><div hidden><input id="search"></div><dialog></dialog><div id="toast" role="status"></div>
-<script src="zip.js?v=events34"></script><script src="icons.js?v=events34"></script><script src="packages/index.js?v=events34"></script><script src="generator.js?v=port36"></script><script src="fsm.js?v=events34"></script><script src="catalog-ui.js?v=events34"></script><script src="app.js?v=root35"></script><script src="universal.js?v=events34"></script><script src="preview.js?v=events34"></script></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Studio | The Secretary</title>
+<link rel="stylesheet" href="style.css?v=events34"><link rel="icon" href="https://gshergd.github.io/site-assets/favicon.png"><link rel="stylesheet" href="studio.css?v=events34"><link rel="stylesheet" href="universal.css?v=events34"><link rel="stylesheet" href="preview.css?v=events34"><link rel="stylesheet" href="workspace.css?v=1"></head>
+<body data-page="studio"><main class="studioShell" hidden>
+ <div class="studioTools" role="toolbar" aria-label="Bot workspace">
+  <button id="studioNav" popovertarget="workspaceMenu" aria-label="Studio menu" title="Studio menu"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+  <div popover id="workspaceMenu">
+   <a href="index.html">Home</a><a href="packages.html">Package library</a>
+   <a href="https://docs.thesecretary.xyz" target="_blank" rel="noopener">Documentation ↗</a>
+   <button id="login"></button>
+  </div>
+  <button id="project" title="Switch bot"></button>
+  <button id="saved" aria-live="polite"></button>
+  <span class="grow"></span>
+  <button id="tokensTool" title="Placeholders" aria-label="Placeholders" onclick="showPlaceholders()"></button>
+  <button id="previewBot" title="Preview" aria-label="Preview" onclick="previewBot()"></button>
+  <button id="export" title="Export bot" aria-label="Export bot"></button>
+ </div>
+<div class="fsm" hidden><aside id="tree"></aside><div class="canvas"><div id="bar"></div><div id="scroll"><div id="board"></div></div></div><aside id="details"></aside></div><div class="desk"><aside><h4>INSTALLED <span id="total"></span></h4><div id="installed"></div><a href="packages.html">＋ Add packages</a></aside><section class="editor"><a class="jump" href="#monitor">Preview ↓</a><nav id="tabs"></nav><div id="panel"></div></section><section id="monitor" class="monitor"><div class="line"><h4>DISCORD PREVIEW</h4><span class="live">● Live</span></div><div id="preview"></div><div id="samples"></div></section></div></main><div hidden><input id="search"></div><dialog></dialog><div id="toast" role="status"></div>
+<script src="zip.js?v=events34"></script><script src="icons.js?v=events34"></script><script src="packages/index.js?v=events34"></script><script src="generator.js?v=port36"></script><script src="fsm.js?v=shell37"></script><script src="catalog-ui.js?v=events34"></script><script src="app.js?v=shell37"></script><script src="preview.js?v=events34"></script></body></html>
