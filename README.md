@@ -1,4 +1,4 @@
-# The Secretary
+# The Secretary, Hi
 
 Visual Discord bot project generator. Open dist/index.html locally for editing and ZIP export, or run Node 24 with `node server.cjs` and open http://127.0.0.1:5178/ for a local origin. No npm install is needed for the editor. Use a current Chrome, Firefox or Edge browser.
 
