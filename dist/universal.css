@@ -790,3 +790,22 @@ html{scroll-behavior:smooth;scroll-padding-top:94px}
 .startTag{position:absolute;left:36px;top:-37px;width:70px;background:#09090b;text-align:center;color:#fff;font:700 10px/17px Inter,sans-serif;letter-spacing:1px}
 .startTag:after{content:'↓';position:absolute;top:17px;left:28px;color:var(--y);font-size:18px}
 .route{display:flex;align-items:center}.route label{flex:1;min-width:0}
+
+.varMenu{position:fixed;inset:auto;margin:0;width:min(235px,95vw);max-height: min(390px,72vh);overflow:auto;padding:7px;border:1px solid #424249;border-radius:8px;background:#17171c;color:white;box-shadow:0 12px 36px #0009;font-size:12px}
+.varMenu b,.varMenu button,.varMenu input{display:block;width:100%;padding:6px 8px;text-align:left;font-size:12px;border:0;border-radius:4px;color:inherit;background:transparent;overflow-wrap:anywhere}
+.varMenu input{background:#0e0e11;margin:4px 0}.varMenu button:hover,.varMenu button:focus-visible{background:#363637;color:var(--y)}.varMenu button:disabled{opacity:.4}
+dialog:has(.tokens){width:min(900px,94vw);background:#14151a;border:1px solid #353741;border-radius:10px;padding:20px}
+.tokens{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:8px;max-height:60vh;overflow:auto;margin:14px 0}
+.tokens button{display:block;text-align:left;background:#101115;border:1px solid #32343e;border-radius:6px;font:12px/1.5 Inter,sans-serif;color:#c9cad4;padding:10px;overflow-wrap:anywhere;white-space:normal}
+.tokens strong{display:block;background:#202126;color:var(--y);padding:2px 6px;margin-bottom:5px;border-radius:3px;user-select:text}
+.tokens button:hover{border-color:var(--y)}
+#details details.act{margin:0;padding:0;border-radius:0;border-bottom:1px solid #111114;background:#1c1d22}
+#details details.act summary{padding:6px;background:#292a31;font-size:12px;cursor:pointer}
+#details details.act summary input{margin:0 6px 0 1px;accent-color:var(--y)}
+#details details.act:has(summary input:not(:checked)) summary{opacity:.55}
+#details details.act>label,#details details.act>.line{margin:6px 8px}
+#details details.act[open]{padding-bottom:3px}
+#details .act+.wide{margin:8px 0}
+dialog #actionList{display:flex;flex-direction:column;gap:1px;max-height:55vh;overflow:auto}
+dialog #actionList button{padding:6px 10px;justify-content:flex-start;border-radius:2px;text-align:left;font-size:12px;min-height:28px}
+dialog #actionList button:before{content:'＋';color:var(--y);margin-right:8px}

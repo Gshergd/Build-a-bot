@@ -3,7 +3,7 @@ function wireMachines(client,graphs){
  const disk=fs.existsSync('globals.json')?JSON.parse(fs.readFileSync('globals.json','utf8')):{}
  const persist=()=>{fs.writeFileSync('globals.tmp',JSON.stringify(disk));fs.renameSync('globals.tmp','globals.json')}
  const invites=new Map()
- const enabled=graphs.flatMap(c=>c.tracks.flatMap(t=>t.states.flatMap(s=>s.actions))).filter(a=>a.type==='Set lookout')
+ const enabled=graphs.flatMap(c=>c.tracks.flatMap(t=>t.states.flatMap(s=>s.actions))).filter(a=>!a.disabled&&a.type==='Set lookout')
  async function inviteSnapshot(g){
   try{
    const snapshot=await g.invites.fetch(),old=invites.get(g.id)
@@ -17,7 +17,7 @@ function wireMachines(client,graphs){
  const commands=graphs.map(c=>{
  const cmd=new SlashCommandBuilder().setName(c.name).setDescription(c.description||c.name).setDMPermission(false)
  if(c.admin)cmd.setDefaultMemberPermissions(F.Administrator)
- const fields=c.tracks[0].states[0].actions.filter(a=>a.type==='Get field')
+ const fields=c.tracks[0].states[0].actions.filter(a=>!a.disabled&&a.type==='Get field')
  for(const a of fields.sort((a,b)=>Number(b.required)-Number(a.required))){
  cmd['add'+a.kind+'Option'](o=>{
  o.setName(a.field).setDescription(a.description||a.variable).setRequired(a.required)
@@ -32,12 +32,13 @@ function wireMachines(client,graphs){
  const fmt=v=>String(v??'').replace(/\{([^{}]+)\}/g,(m,k)=>String(vars[k]??m))
  const id=v=>fmt(v).replace(/[<#@!&>]/g,'')
  const store=(a,v)=>{vars[a.variable]=v;if(a.scope==='Global'){data.vars[a.variable]=v;persist()}}
- if(i)vars['on command given']=true
+ if(i)vars[t.commandVariable||'on command given']=true
  let state=t.states[0],steps=0
  while(state){
  if(++steps>100)throw Error('Transition limit exceeded')
  let passed=true
  for(const a of state.actions){
+ if(a.disabled)continue
  const target=()=>g.channels.cache.get(id(a.channel)),member=()=>g.members.fetch(id(a.user)),text=fmt(a.message)
  const payload={content:text,allowedMentions:{parse:[],users:user?[user.id]:[]}}
  switch(a.type){
@@ -86,7 +87,7 @@ function wireMachines(client,graphs){
  if(!p.target)return false
  if(p.key==='finished')return true
  if(p.key==='true'||p.key==='false')return passed===(p.key==='true')
- if(p.key==='on command given')return !!i&&state===t.states[0]
+ if(i&&p.key===(t.commandVariable||'on command given'))return !!i&&state===t.states[0]
  return !!vars[p.key]&&vars[p.key]!=='false'
  })?.target
  state=t.states.find(s=>s.id===next)
@@ -114,7 +115,7 @@ function wireMachines(client,graphs){
  const channel=name.startsWith('channel')?obj:obj.channel
  for(const c of graphs)for(const t of c.tracks.slice(1)){
  const gate=t.states[0].actions[0]
- if(gate?.type==='Get lookout'&&disk[g.id]?.watch[gate.lookout]===name)await execute(c,t,g,u,channel,null,event).catch(e=>console.error(e.message))
+ if(!gate?.disabled&&gate?.type==='Get lookout'&&disk[g.id]?.watch[gate.lookout]===name)await execute(c,t,g,u,channel,null,event).catch(e=>console.error(e.message))
  }
  }catch(e){console.error(e.message)}
  })

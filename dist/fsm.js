@@ -12,7 +12,7 @@ function state(name,x,y,items=[]){return {id:uid(),name,x,y,actions:items,ports:
 function track(name,sub=false){
  const a=state(sub?'Event':'Home',45,65,sub?[action('Get lookout',{lookout:watchNames()[0]||''})]:[])
 
- return {name,states:[a],locals:sub?[]:['on command given']}
+ return {name,states:[a],...(sub?{}:{commandVariable:'on command given'})}
 }
 let ci=0,ti=0,si=0,scaleFSM=1,owner,historyFSM=[]
 const machines=()=>project.machines??=[],command=()=>machines()[ci],branch=()=>command()?.tracks[ti],selected=()=>branch()?.states[si],allActions=()=>machines().flatMap(c=>c.tracks.flatMap(t=>t.states.flatMap(s=>s.actions))),watchNames=()=>[...new Set(allActions().filter(a=>a.type==='Set lookout').map(a=>a.lookout))]
@@ -78,16 +78,10 @@ function setStart(){
  })
 }
 function portEditor(s){
- const t=branch(),names=new Set(['finished','true','false','user','username','timestamp','channel','server','count','userId','avatar','inviter'])
- if(!ti&&!si)names.add('on command given')
- for(const a of allActions())if(a.scope==='Global'&&a.variable)names.add(a.variable)
- for(const v of t.states)for(const a of v.actions){
- if(a.variable)names.add(a.variable)
- if(a.type==='Get lookout')for(const [k,n]of Object.entries(a))if(n&&!['type','lookout'].includes(k))names.add(n)
- }
+ const t=branch()
  return (ti&&si?'<button class="outline wide" onclick="setStart()">Make start · move lookout here</button>':'')+
  '<h4>TRANSITIONS</h4>'+s.ports.map((p,k)=>'<div class="route">'+inputFSM(p,'target',p.key,[['','Unlinked'],...t.states.filter(v=>v!==s).map(v=>[v.id,v.name])])+'<button aria-label="Remove transition" onclick="alter(()=>selected().ports.splice('+k+',1))">×</button></div>').join('')+
- '<label>Add variable beneath state<select onchange="if(this.value)alter(()=>selected().ports.push({key:this.value,target:&quot;&quot;}))"><option value="">Choose variable…</option>'+[...names].filter(n=>!s.ports.some(p=>p.key===n)).map(n=>'<option>'+esc(n)+'</option>').join('')+'</select></label><p>Click a row, then its destination. First matching linked row wins.</p>'
+ (s.ports.length?'':'<small>Right-click a state to add variables.</small>')
 }
 function drawLinks(){
  const svg=$('#links');if(!svg)return
@@ -107,12 +101,17 @@ function dragState(e,n){
  let moved=false
  n.onpointermove=v=>{if(!moved){checkpoint();moved=true}
  s.x=Math.max(4,Math.round(x+(v.clientX-e.clientX)/scaleFSM));s.y=Math.max(4,Math.round(y+(v.clientY-e.clientY)/scaleFSM));n.style.left=s.x+'px';n.style.top=s.y+'px';drawLinks()}
- n.onpointerup=n.onpointercancel=()=>{n.onpointermove=null;si=i;workspace();if(moved)save()}
+ n.onpointerup=n.onpointercancel=()=>{n.onpointermove=null;selectOnly(i);if(moved)save()}
 }
 function addNode(){insertState([selected().x+195,selected().y])}
 function removeNode(){if(!confirm('Remove this '+(si?'state':ti?'subfunction':'command and its subfunctions')+'?'))return
  alter(()=>{if(si){const [old]=branch().states.splice(si,1);for(const s of branch().states)for(const p of s.ports)if(p.target===old.id)p.target='';si=0}
  else if(ti){command().tracks.splice(ti,1);ti=0}else{machines().splice(ci,1);ci=0}})}
+function selectOnly(i){
+ si=i
+ document.querySelectorAll('#board .node').forEach((el,k)=>el.classList.toggle('chosen',k===i))
+ $('#details').innerHTML=inspector(selected());refreshPreview()
+}
 function inputFSM(obj,k,label,options){
  const v=obj[k],index=bindings.push([obj,k])-1
  const attr=' onchange="changeFSM('+index+',this)"'
@@ -120,7 +119,19 @@ function inputFSM(obj,k,label,options){
 }
 let bindings=[]
 function changeFSM(i,el){
- const [o,k]=bindings[i];checkpoint();o[k]=el.type==='checkbox'?el.checked:el.value;save()
+ const [o,k]=bindings[i]
+ if(k==='commandVariable'){
+  const key=el.value.trim()
+  if(!key||key.length>100||/[{}]/.test(key)||availableVars().has(key)&&key!==o[k]){
+   el.value=o[k];return toast('Choose a unique variable name without braces.')
+  }
+  checkpoint()
+  for(const p of o.states[0].ports)if(p.key===o[k])p.key=key
+  o[k]=key;delete o.locals;save()
+  document.querySelectorAll('#board .node:first-of-type .port').forEach((b,j)=>b.firstChild.textContent=o.states[0].ports[j].key+' ')
+  return
+ }
+ checkpoint();o[k]=el.type==='checkbox'?el.checked:el.value;save()
  if(el.tagName==='SELECT'||el.type==='checkbox')workspace()
  else{refreshPreview();if(k==='name')document.querySelector('.node.chosen strong').textContent=selected().name}
 }
@@ -128,24 +139,29 @@ function previewDraft(i,value){const [obj,k]=bindings[i],old=obj[k];obj[k]=value
 function inspector(s){
  bindings=[]
  const choices={kind:['Channel','Role','User','String','Integer','Number','Boolean'],scope:['Local','Global'],operator:['equals','differs','contains','greater','less']}
- const options=[['','End'],...branch().states.filter(x=>x!==s).map(x=>[x.id,x.name])]
- const vars=[...new Set(['user','username','userId','server','count','timestamp','inviter','avatar','channel',...allActions().map(a=>a.variable).filter(Boolean)])]
- return '<div class="line"><h4>INSPECTOR</h4><button onclick="removeNode()">'+I('trash-2')+'</button></div>'+(!si?(ti?inputFSM(branch(),'name','Function'):inputFSM(command(),'name','Command')+inputFSM(command(),'description')+inputFSM(command(),'admin','Admin only')+inputFSM(command(),'private','Private reply')):'')+inputFSM(s,'name','State')+
- s.actions.map((a,i)=>'<details open><summary>'+esc(a.type)+'</summary>'+Object.keys(a).filter(k=>k!=='type').map(k=>inputFSM(a,k,a.type==='Get lookout'&&k!=='lookout'?k+' → variable':k,k==='event'?Object.entries(watches):k==='lookout'&&a.type!=='Set lookout'?[['','Choose lookout'],...watchNames().map(n=>[n,n])]:choices[k]?.map(n=>[n,n]))).join('')+(a.type==='Get lookout'?'':'<div class="line"><button onclick="moveAction('+i+',-1)">↑</button><button onclick="moveAction('+i+',1)">↓</button><button onclick="alter(()=>selected().actions.splice('+i+',1))">Remove</button></div>')+'</details>').join('')+
- '<button class="wide primary" onclick="addAction()">＋ Add action</button>'+portEditor(s)+'<p>'+vars.map(v=>'{'+esc(v)+'}').join(' · ')+'</p><div id="out"></div>'
+ const t=branch()
+ if(!ti)t.commandVariable??='on command given'
+ return '<div class="line"><h4>STATE</h4><button onclick="removeNode()">'+I('trash-2')+'</button></div>'+inputFSM(s,'name','State')+
+ (!si?(ti?inputFSM(t,'name','Function'):'<details class="act" open><summary>Create command</summary>'+inputFSM(command(),'name','Command')+inputFSM(command(),'description')+inputFSM(command(),'admin','Admin only')+inputFSM(command(),'private','Private reply')+inputFSM(t,'commandVariable','On command given → variable')+'</details>'):'')+
+ s.actions.map((a,i)=>'<details class="act" '+(a===expandedAction?'open':'')+'><summary><input aria-label="Enable '+esc(a.type)+'" type="checkbox" '+(a.disabled?'':'checked')+' onchange="toggleAction('+i+',this)">'+esc(a.type)+'</summary>'+Object.keys(a).filter(k=>k!=='type'&&k!=='disabled').map(k=>inputFSM(a,k,a.type==='Get lookout'&&k!=='lookout'?k+' → variable':k,k==='event'?Object.entries(watches):k==='lookout'&&a.type!=='Set lookout'?[['','Choose lookout'],...watchNames().map(n=>[n,n])]:choices[k]?.map(n=>[n,n]))).join('')+(a.type==='Get lookout'?'':'<div class="line"><button onclick="moveAction('+i+',-1)">↑</button><button onclick="moveAction('+i+',1)">↓</button><button onclick="alter(()=>selected().actions.splice('+i+',1))">Remove</button></div>')+'</details>').join('')+
+ '<button class="wide outline" onclick="openActions()">＋ Action Browser</button>'+portEditor(s)+'<div id="out"></div>'
 }
 function moveAction(i,d){let a=selected().actions;if(i+d<(ti&&si===0?1:0)||i+d>=a.length)return;alter(()=>a.splice(i+d,0,a.splice(i,1)[0]))}
 function addAction(){
  const names=Object.keys(actions).filter(n=>n!=='Get lookout'&&(n!=='Get field'||!si&&!ti)&&(!ti||n!=='Say'))
- modal('Add action','<input placeholder="Search actions" oninput="filterAct(this.value)"><div id="actionList">'+names.map(n=>'<button class="wide outline" onclick="addNamed(this.textContent)">'+n+'</button>').join('')+'</div>')
+ modal('Action Browser','<input placeholder="Search actions" oninput="filterAct(this.value)"><div id="actionList">'+names.map(n=>'<button class="wide outline" onclick="addNamed(this.textContent)">'+n+'</button>').join('')+'</div>')
 }
 function filterAct(q){document.querySelectorAll('#actionList button').forEach(b=>b.style.display=b.textContent.toLowerCase().includes(q.toLowerCase())?'':'none')}
-function addNamed(n){dialog.close();alter(()=>selected().actions.push(action(n)))}
+let expandedAction
+function addNamed(n){dialog.close();expandedAction=action(n);alter(()=>selected().actions.push(expandedAction))}
+function toggleAction(i,el){
+ checkpoint();selected().actions[i].disabled=!el.checked;save();refreshPreview()
+}
 function refreshPreview(){
- const a=selected().actions.find(x=>x.message)
+ const a=selected().actions.find(x=>!x.disabled&&x.message)
  $('#out').innerHTML=a?'<h4>PREVIEW</h4><div class="chat"><strong>'+esc(project.name)+'</strong> <em>APP</em><div style="border-left:3px solid '+(a.color||'#5865f2')+';padding:8px"><b>'+esc(a.title||'')+'</b><br>'+sample(a.message).replaceAll('{Welcome channel}','#welcome')+'<br><small>'+esc(a.footer||'')+'</small></div></div>':''
 }
-function fsmHelp(){modal('Command studio','<p><b>Shortcuts</b><br>Alt-click or double-click canvas · New state<br>N · New state or first command<br>A or double-click inspector space · Actions<br>Drag a row to a state · Connect<br>Alt-drag a row to empty space · Create and connect<br>F2 · Rename state<br>Ctrl/Cmd+D · Duplicate state without links or entry actions<br>Delete · Remove non-start state<br>Ctrl/Cmd+Z · Undo<br>Esc · Cancel link<br>? · Guide</p><p>Create a command. Add on command given beneath Home, create another state, then click the variable row and destination. Finished always matches. True and false use action checks. Other variables match a nonempty truthy value. Add Get field in Home to collect typed inputs. Global values persist per server. Local values last for one run.</p><p>Drag states to arrange them. Next state links them. Compare and Has role select the false exit when a test fails. Add one test per state.</p><p>Set lookout enables a named event. Add a subfunction and select its Get lookout to map event data into variables. Use {user}, {timestamp} or your own names in messages.</p><p>Use IDs or variables for targets. Edit a field and leave it to save. Admin-only is required for server changes and global writes. Use the Welcome example to try it.</p>')}
+function fsmHelp(){modal('Command studio','<p><b>Shortcuts</b><br>Right-click state · Choose variable<br>Double-click state · Add defined variables<br>Alt-click or double-click canvas · New state<br>N · New state or first command<br>A or double-click inspector space · Actions<br>Drag a row to a state · Connect<br>Alt-drag a row to empty space · Create and connect<br>F2 · Rename state<br>Ctrl/Cmd+D · Duplicate state without links or entry actions<br>Delete · Remove non-start state<br>Ctrl/Cmd+Z · Undo<br>Esc · Cancel link<br>? · Guide</p><p>Create a command. Right-click Home and choose the command variable, create another state, then click the variable row and destination. Finished always matches. True and false use action checks. Other variables match a nonempty truthy value. Add Get field in Home to collect typed inputs. Global values persist per server. Local values last for one run.</p><p>Drag states to arrange them. Next state links them. Compare and Has role select the false exit when a test fails. Add one test per state.</p><p>Set lookout enables a named event. Add a subfunction and select its Get lookout to map event data into variables. Use {user}, {timestamp} or your own names in messages.</p><p>Use IDs or variables for targets. Edit a field and leave it to save. Admin-only is required for server changes and global writes. Use the Welcome example to try it.</p>')}
 
 function boardPoint(x,y){
  const rect=$('#board').getBoundingClientRect()
@@ -157,7 +173,7 @@ function insertState(point,source,copy=false){
   const states=branch().states,original=selected()
   const items=copy?structuredClone(original.actions.filter(a=>!['Get lookout','Get field'].includes(a.type))):[]
   const n=state(copy?original.name+' copy':'State '+(states.length+1),...point,items)
-  if(copy)n.ports=original.ports.filter(p=>p.key!=='on command given').map(p=>({key:p.key,target:''}))
+  if(copy)n.ports=original.ports.filter(p=>p.key!==branch().commandVariable).map(p=>({key:p.key,target:''}))
   while(states.some(v=>Math.abs(v.x-n.x)<150&&n.y<v.y+34+21*v.ports.length&&v.y<n.y+34+21*n.ports.length))n.y+=65
   if(source)source.target=n.id
   si=states.push(n)-1
@@ -178,7 +194,18 @@ function installShortcuts(){
   if(!branch()||e.target!==board)return
   insertState(boardPoint(e.clientX,e.clientY))
  }
- board.addEventListener('click',e=>{if(e.altKey&&e.detail===1)place(e)})
+ $('#scroll').addEventListener('pointerdown',e=>{
+  if(e.button===0&&e.altKey&&branch()&&(e.target===board||e.target===$('#scroll'))){
+   e.preventDefault();insertState(boardPoint(e.clientX,e.clientY))
+  }
+ })
+ board.addEventListener('contextmenu',showVariables)
+ board.addEventListener('dblclick',e=>{
+  const node=e.target.closest('.node')
+  if(!node||e.target.closest('button'))return
+  selectOnly(+node.dataset.node)
+  addPorts([...availableVars(true).keys()])
+ })
  board.addEventListener('dblclick',e=>{if(!e.altKey)place(e)})
  details.addEventListener('dblclick',e=>{
   if(!e.target.closest('button,input,textarea,select,label,summary,a'))openActions()
@@ -220,3 +247,63 @@ function installShortcuts(){
  })
 }
 document.addEventListener('DOMContentLoaded',installShortcuts)
+
+function availableVars(defined=false,placeholders=false){
+ const vars=new Map()
+ if(!defined){
+  if(!placeholders)for(const key of ['finished','true','false'])vars.set(key,'Transition')
+  for(const [key,description] of Object.entries({
+   user:'Mentions the member who triggered this event.',username:'Discord username.',userId:'Discord user ID.',avatar:'Profile picture URL.',
+   channel:'Channel where the event happened.',server:'Server name.',count:'Number of members in the server.',
+   timestamp:'Discord timestamp for the event.',inviter:'Inviter when available for a member join.'
+  }))vars.set(key,description)
+ }
+ if(!branch())return vars
+ if(!ti&&(!si||placeholders))vars.set(branch().commandVariable||'on command given','Local · command received')
+ for(const a of allActions())if(!a.disabled&&a.scope==='Global'&&a.variable)vars.set(a.variable,'Global · '+a.type)
+ for(const v of branch().states)for(const a of v.actions){
+  if(a.disabled)continue
+  if(a.variable&&a.scope!=='Global')vars.set(a.variable,'Local · '+a.type)
+  if(a.type==='Get lookout')for(const [key,value] of Object.entries(a)){
+   if(!['type','lookout','disabled'].includes(key)&&value&&!vars.has(value))vars.set(value,'Lookout · '+key)
+  }
+ }
+ return vars
+}
+function addPorts(keys){
+ const s=selected(),fresh=keys.filter(key=>!s.ports.some(p=>p.key===key))
+ if(!fresh.length)return toast('No more defined variables to add')
+ alter(()=>s.ports.push(...fresh.map(key=>({key,target:''}))))
+}
+function showVariables(e){
+ const n=e.target.closest('.node')
+ if(!n)return
+ e.preventDefault();cancelWire();selectOnly(+n.dataset.node)
+ document.querySelector('.varMenu')?.remove()
+ const menu=document.createElement('div')
+ menu.className='varMenu';menu.popover='auto'
+ menu.innerHTML='<b>Add transition</b><input placeholder="Find a variable" aria-label="Find a variable">'
+ const search=menu.querySelector('input')
+ for(const [key,hint] of availableVars()){
+  const b=document.createElement('button')
+  b.textContent=key;b.title=hint;b.disabled=selected().ports.some(p=>p.key===key)
+  b.onclick=()=>{menu.hidePopover();addPorts([key])}
+  menu.append(b)
+ }
+ search.oninput=()=>menu.querySelectorAll('button').forEach(b=>b.hidden=!b.textContent.toLowerCase().includes(search.value.toLowerCase()))
+ search.onkeydown=v=>{if(v.key==='Enter')menu.querySelector('button:not([hidden]):enabled')?.click()}
+ menu.ontoggle=v=>{if(v.newState==='closed')menu.remove()}
+ document.body.append(menu);menu.showPopover()
+ menu.style.left=Math.max(4,Math.min(e.clientX,innerWidth-menu.offsetWidth-8))+'px'
+ menu.style.top=Math.max(4,Math.min(e.clientY,innerHeight-menu.offsetHeight-8))+'px'
+ search.focus()
+}
+function showPlaceholders(){
+ const items=[...availableVars(false,true)]
+ modal('Placeholders','<p>Click a placeholder to copy it into your message.</p><div class="tokens">'+items.map(([key,hint])=>'<button><strong>{'+esc(key)+'}</strong>'+esc(hint)+'</button>').join('')+'</div><div class="line"><span role="status"></span><button class="primary" onclick="dialog.close()">Done</button></div>')
+ dialog.querySelectorAll('.tokens button').forEach((button,i)=>button.onclick=async()=>{
+  const token='{'+items[i][0]+'}',feedback=dialog.querySelector('[role=status]')
+  try{await navigator.clipboard.writeText(token);feedback.textContent='Copied '+token}
+  catch{window.getSelection().selectAllChildren(button.firstChild);feedback.textContent='Press Ctrl/Cmd+C to copy the selection'}
+ })
+}

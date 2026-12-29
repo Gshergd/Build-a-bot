@@ -174,6 +174,7 @@ function validate(){
  names.add(c.name)
  const fields=new Set()
  for(const t of c.tracks)for(const s of t.states)for(const a of s.actions){
+ if(a.disabled)continue
  if(!c.admin&&(!['Say','Get field','Set variable','Compare','Wait','Increment','Random number'].includes(a.type)||a.scope==='Global'))return 'Enable Admin only for /'+c.name+' or use only local fields and replies.'
  if(a.type==='Get field'){
  if(!/^[a-z0-9_-]{1,32}$/.test(a.field)||fields.has(a.field)||a.description.length>100||fields.size>=25)return 'Check field names and descriptions on /'+c.name
