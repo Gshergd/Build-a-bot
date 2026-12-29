@@ -960,3 +960,10 @@ body:has(.focusStudio){overflow:hidden}
 .fsm #details .statePath button{display:block;text-align:left;color:#efefef;white-space:normal;line-height:1.4;padding:5px 7px;background:#272930;border:1px solid #3a3c43}
 .fsm #details .statePath button:hover{color:var(--y);border-color:#797740}
 @container (max-width:230px){#details .portTotals div{flex-direction:column;gap:2px}}
+
+#tree .functionBranch{display:flex;align-items:center}
+#tree .functionBranch>button:first-child{flex:1;min-width:0}
+#tree .functionBranch>button span{min-width:0;overflow-wrap:anywhere}
+#tree .commandGroup button.treeDelete{display:grid;place-items:center;flex:0 0 24px;width:24px;padding:4px;color:#a0a2ad}
+#tree .treeDelete svg{width:13px;height:13px}
+#tree .commandGroup button.treeDelete:is(:hover,:focus-visible){background:#47252c;color:#ff8994}

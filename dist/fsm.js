@@ -93,13 +93,35 @@ function drawLinks(){
  }).join('')).join('')
 }
 function addNode(){insertState([selected().x+195,selected().y])}
-function removeNode(){if(!si&&!confirm(ti?'Remove this subfunction?':'Remove the command and its subfunctions?'))return
- alter(()=>{if(si){const [old]=branch().states.splice(si,1);for(const s of branch().states)for(const p of s.ports||[])if(p.target===old.id)p.target='';si=0}
- else if(ti){command().tracks.splice(ti,1);ti=0}else{
- const [deleted]=machines().splice(ci,1);ci=0
- const shared=deleted.tracks.flatMap(t=>(t.variables||[]).filter(d=>d.scope==='Global'))
- if(command()&&shared.length)(branch().variables??=[]).push(...shared)
-}})}
+function deleteTreeItem(c,t){
+ const m=machines()[c]
+ if(!m?.tracks[t])return
+ const label=t?'subfunction “'+m.tracks[t].name+'”':'/'+m.name+' and its subfunctions'
+ if(!confirm('Delete '+label+'?'))return
+ alter(()=>{
+  if(t){
+   m.tracks.splice(t,1)
+   if(ci===c){
+    if(ti===t)ti=si=0
+    else if(ti>t)ti--
+   }
+   return
+  }
+  const [deleted]=machines().splice(c,1)
+  if(ci===c){ci=Math.max(0,Math.min(c,machines().length-1));ti=si=0}
+  else if(ci>c)ci--
+  const shared=deleted.tracks.flatMap(track=>(track.variables||[]).filter(d=>d.scope==='Global'))
+  if(command()&&shared.length)(command().tracks[0].variables??=[]).push(...shared)
+ })
+}
+function removeNode(){
+ if(!si)return deleteTreeItem(ci,ti)
+ alter(()=>{
+  const [old]=branch().states.splice(si,1)
+  for(const s of branch().states)for(const p of s.ports||[])if(p.target===old.id)p.target=''
+  si=0
+ })
+}
 function selectOnly(i){
  group.clear()
  si=i
@@ -642,9 +664,10 @@ function checkGraph(){
 const group=new Set(),cameras=new Map()
 let camera={x:0,y:0},selectTool=false
 function renderCommandTree(list){
+ const trash=(i,t,label)=>'<button class="treeDelete" title="Delete '+esc(label)+'" aria-label="Delete '+esc(label)+'" onclick="deleteTreeItem('+i+','+t+')">'+I('trash-2')+'</button>'
  $('#tree').innerHTML='<h4>COMMANDS　'+list.length+'</h4><button class="primary wide" onclick="createGraph()">＋ Create</button>'+
- list.map((m,i)=>'<section class="commandGroup"><div class="cmdLine '+(i===ci?'current':'')+'"><button onclick="chooseGraph('+i+',0)" class="'+(i===ci&&!ti?'selected':'')+'">/ '+esc(m.name)+'</button><button class="newSub" aria-label="Add subfunction to /'+esc(m.name)+'" title="Add subfunction" onclick="chooseGraph('+i+',0);createGraph(true)">＋</button></div>'+
- m.tracks.slice(1).map((t,j)=>'<div class="functionBranch"><button class="'+(ci===i&&ti===j+1?'selected':'')+'" onclick="chooseGraph('+i+','+(j+1)+')">'+I('workflow')+'<span>'+esc(t.name)+'</span></button></div>').join('')+'</section>').join('')+
+ list.map((m,i)=>'<section class="commandGroup"><div class="cmdLine '+(i===ci?'current':'')+'"><button onclick="chooseGraph('+i+',0)" class="'+(i===ci&&!ti?'selected':'')+'">/ '+esc(m.name)+'</button><button class="newSub" aria-label="Add subfunction to /'+esc(m.name)+'" title="Add subfunction" onclick="chooseGraph('+i+',0);createGraph(true)">＋</button>'+trash(i,0,'/'+m.name)+'</div>'+
+ m.tracks.slice(1).map((t,j)=>'<div class="functionBranch"><button class="'+(ci===i&&ti===j+1?'selected':'')+'" onclick="chooseGraph('+i+','+(j+1)+')">'+I('workflow')+'<span>'+esc(t.name)+'</span></button>'+trash(i,j+1,t.name)+'</div>').join('')+'</section>').join('')+
  '<hr><button onclick="welcomeExample()">✧ Welcome example</button><button onclick="fsmHelp()">Builder guide</button>'
 }
 function canvasTools(t){
