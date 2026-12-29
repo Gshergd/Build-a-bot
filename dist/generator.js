@@ -313,12 +313,33 @@ function runtime(adapter,installPackages){
   const client=new Client({intents:[G.Guilds,...extra,...(flows.some(p=>p.event)?[G.GuildMembers]:[])]})
   const custom=load("./machine.js")(client,graphs)
   if(installPackages)custom.push(...installPackages(client,flows,load,log))
+  let registered=false
   client.once('clientReady',async()=>{
     await client.application.commands.set(custom)
+    registered=true
     log.log('Ready as '+client.user.tag)
   })
   if(adapter)return client
   if(!process.env.DISCORD_TOKEN)throw Error('Add DISCORD_TOKEN to .env')
+  // Hosts such as Render supply PORT. A standalone worker needs no HTTP listener.
+  const port=process.env.PORT?.trim()||(process.env.RENDER_SERVICE_TYPE==='web'?'10000':'')
+  if(port){
+    if(!/^[0-9]+$/.test(port)||Number(port)<1||Number(port)>65535)throw Error('PORT must be between 1 and 65535')
+    const server=load('node:http').createServer((req,res)=>{
+      res.setHeader('Cache-Control','no-store')
+      if(req.method!=='GET'&&req.method!=='HEAD'){
+        res.writeHead(405,{Allow:'GET, HEAD'});res.end();return
+      }
+      const path=req.url.split('?')[0]
+      if(!['/','/health','/healthz'].includes(path)){
+        res.writeHead(404);res.end();return
+      }
+      const ready=registered&&client.isReady()
+      res.writeHead(ready?200:503,{'Content-Type':'application/json'})
+      res.end(JSON.stringify({ready}))
+    })
+    server.listen(Number(port),'0.0.0.0',()=>log.log('Health endpoint listening on 0.0.0.0:'+port))
+  }
   client.login(process.env.DISCORD_TOKEN)
 }
 function generate(project,token='',includePackages=false){
@@ -383,8 +404,14 @@ function botReadme(project,flows){
   '## Run locally','',
   'From the folder containing `package.json`, run:','','```sh','npm install --omit=dev','npm start','```','',
   'Keep the process running. When the log shows `Ready as`, open Discord and type `/` to find the commands.','',
+  '## Deploy on Render','',
+  '1. Connect the bot repository and choose a Web Service with the Node runtime or a paid Background Worker. Leave the root directory blank when package.json is at the repository root.',
+  '2. Set the build command to `npm install --omit=dev`, start command to `npm start`, and add `DISCORD_TOKEN` as a secret.',
+  '3. For a [Web Service](https://render.com/docs/web-services#port-binding), leave `PORT` at its platform default and set Health Check Path to `/health`. A Background Worker needs no health check.',
+  '4. Deploy and look for `Ready as` in the logs. On a web service, GET or HEAD requests to `/`, `/health` and `/healthz` return 200 after Discord connects and commands register, or 503 while unavailable.','',
+  'A [free Render web service](https://render.com/docs/free#spinning-down-on-idle) can sleep after 15 minutes without inbound traffic. Discord commands do not wake a sleeping bot. Choose always-on compute for continuous availability.','',
   '## Hosting options','',
-  'Choose a host that keeps a Node.js process online. This bot does not listen on an HTTP port. Run a single instance and enable automatic restarts.','',
+  'Choose a host that keeps a Node.js process online. On web services the bot listens on `0.0.0.0` using the host-provided `PORT`. On workers and local machines without `PORT`, the bot runs without an HTTP server. Run a single instance and enable automatic restarts.','',
   '| Host | Cost model | Setup |','| --- | --- | --- |',
   '| [Oracle Cloud Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) | Free within eligible limits | Use an eligible Linux VM and a process manager. Capacity varies and idle instances may be reclaimed. |',
   '| [Google Cloud Compute Engine](https://docs.cloud.google.com/free/docs/free-cloud-features) | Free-tier VM allowance | Choose an eligible e2-micro region. Review disk, network and public IP charges before provisioning. |',
