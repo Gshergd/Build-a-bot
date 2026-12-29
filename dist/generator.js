@@ -1,5 +1,6 @@
-function wireMachines(client,graphs){
- const {SlashCommandBuilder,PermissionFlagsBits:F,ChannelType}=require('discord.js'),fs=require('node:fs')
+function wireMachines(client,graphs,adapter){
+ const load=adapter?.load||require,log=adapter?.log||console
+ const {SlashCommandBuilder,PermissionFlagsBits:F,ChannelType}=load('discord.js'),fs=load('node:fs')
  const disk=fs.existsSync('globals.json')?JSON.parse(fs.readFileSync('globals.json','utf8')):{}
  const persist=()=>{fs.writeFileSync('globals.tmp',JSON.stringify(disk));fs.renameSync('globals.tmp','globals.json')}
  const invites=new Map()
@@ -39,6 +40,7 @@ function wireMachines(client,graphs){
  if(++steps>100)throw Error('Transition limit exceeded')
  let passed=true
  for(const a of state.actions){
+ if(adapter?.closed)return
  if(a.disabled)continue
  const target=()=>g.channels.cache.get(id(a.channel)),member=()=>g.members.fetch(id(a.user)),text=fmt(a.message)
  const payload={content:text,allowedMentions:{parse:[],users:user?[user.id]:[]}}
@@ -116,7 +118,7 @@ function wireMachines(client,graphs){
  await i.deferReply(c.private?{flags:64}:{})
  await execute(c,c.tracks[0],i.guild,i.user,i.channel,i)
  if(!i.replied)await i.editReply('Done.')
- }catch(e){console.error(e.message);if(i.deferred&&!i.replied)await i.editReply('Check variables and bot permissions.').catch(()=>{})}
+ }catch(e){log.error(e.message);if(i.deferred&&!i.replied)await i.editReply('Check variables and bot permissions.').catch(()=>{})}
  })
  for(const name of new Set(enabled.map(a=>a.event)))client.on(name,async(...args)=>{
  try{
@@ -130,18 +132,19 @@ function wireMachines(client,graphs){
  const channel=name.startsWith('channel')?obj:obj.channel
  for(const c of graphs)for(const t of c.tracks.slice(1)){
  const gate=t.states[0].actions[0]
- if(!gate?.disabled&&gate?.type==='Get lookout'&&disk[g.id]?.watch[gate.lookout]===name)await execute(c,t,g,u,channel,null,event).catch(e=>console.error(e.message))
+ if(!gate?.disabled&&gate?.type==='Get lookout'&&disk[g.id]?.watch[gate.lookout]===name)await execute(c,t,g,u,channel,null,event).catch(e=>log.error(e.message))
  }
- }catch(e){console.error(e.message)}
+ }catch(e){log.error(e.message)}
  })
  return commands
 }
 
-function runtime(){
-  const {Client,GatewayIntentBits:G,PermissionFlagsBits:F,ChannelType,SlashCommandBuilder}=require('discord.js')
-  const fs=require('node:fs')
-  const flows=require('./flows.json')
-  const graphs=require('./machines.json')
+function runtime(adapter){
+  const load=adapter?.load||require,log=adapter?.log||console
+  const {Client,GatewayIntentBits:G,PermissionFlagsBits:F,ChannelType,SlashCommandBuilder}=load('discord.js')
+  const fs=load('node:fs')
+  const flows=load('./flows.json')
+  const graphs=load('./machines.json')
   const events=graphs.flatMap(c=>c.tracks.flatMap(t=>t.states.flatMap(s=>s.actions.filter(a=>a.type==='Set lookout').map(a=>a.event))))
   const extra=[]
   if(events.some(e=>e.startsWith('guildMember')))extra.push(G.GuildMembers)
@@ -150,7 +153,7 @@ function runtime(){
   if(events.some(e=>e.startsWith('guildBan')))extra.push(G.GuildModeration)
   if(events.some(e=>e.startsWith('invite')||e==='guildMemberAdd'))extra.push(G.GuildInvites)
   const client=new Client({intents:[G.Guilds,...extra,...(flows.some(p=>p.event)?[G.GuildMembers]:[])]})
-  const custom=require("./machine.js")(client,graphs)
+  const custom=load("./machine.js")(client,graphs)
   const state=fs.existsSync('settings.json')?JSON.parse(fs.readFileSync('settings.json','utf8')):{}
   function commands(p){
     const c=new SlashCommandBuilder().setName(p.cmd).setDescription(p.event?'Set up '+p.name:p.action).setDMPermission(false)
@@ -178,7 +181,7 @@ function runtime(){
       if(!r?.editable||r.permissions.has(F.Administrator))throw Error('Invalid role')
       await member.roles.add(r)
     }
-    const run=require('./packages/'+p.key+'.js')
+    const run=load('./packages/'+p.key+'.js')
     await run({i,member,p,payload,send,role,reason:i?.options.getString('reason')||'Moderator action'})
     for(const step of p.extras){
       if(step.kind==='role')await role(step.target)
@@ -188,7 +191,7 @@ function runtime(){
   }
   for(const p of flows)if(p.event)client.on(p.event,m=>{
     if(p.skip&&m.user.bot)return
-    execute({...p,target:state[m.guild.id+':'+p.key]||p.target},m.guild,m).catch(console.error)
+    return execute({...p,target:state[m.guild.id+':'+p.key]||p.target},m.guild,m).catch(log.error)
   })
   client.on('interactionCreate',async i=>{
     if(!i.isChatInputCommand()||!i.inCachedGuild())return
@@ -212,12 +215,13 @@ function runtime(){
         if(m.id===i.user.id||m.id===i.guild.ownerId||i.user.id!==i.guild.ownerId&&i.member.roles.highest.comparePositionTo(m)<=0)return i.editReply('Cannot moderate this member.')
       }
       await execute(p,i.guild,m,i)
-    }catch(e){console.error(e);if(i.deferred&&!i.replied)await i.editReply('Action failed. Check permissions and settings.').catch(console.error)}
+    }catch(e){log.error(e);if(i.deferred&&!i.replied)await i.editReply('Action failed. Check permissions and settings.').catch(log.error)}
   })
   client.once('clientReady',async()=>{
     await client.application.commands.set([...custom,...flows.map(commands)])
-    console.log('Ready as '+client.user.tag)
+    log.log('Ready as '+client.user.tag)
   })
+  if(adapter)return client
   if(!process.env.DISCORD_TOKEN)throw Error('Add DISCORD_TOKEN to .env')
   client.login(process.env.DISCORD_TOKEN)
 }

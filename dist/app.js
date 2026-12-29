@@ -312,7 +312,7 @@ async function start(){
  project=db.projects[db.index];key=catalog.some(d=>d.key===startKey&&active(d))?startKey:Object.keys(project.flows)[0]
  render()
  document.querySelector('main').hidden=false
- const link=document.createElement('button');link.className='outline gitlink';link.textContent='GitHub';link.onclick=gitForm;$('#export').before(link)
+ const link=document.createElement('button');link.className='outline gitlink';link.textContent='GitHub';link.onclick=gitForm;($('#previewBot')||$('#export')).before(link)
  if(params.has('github')){
   history.replaceState(null,'',location.pathname)
   gitForm(params.get('github')==='failed')

@@ -1,0 +1,85 @@
+dialog:has(.pvGuild){width:min(1280px,97vw);max-width:none;height:min(820px,94dvh);max-height:none;border:1px solid #42444c;border-radius:13px;padding:0;overflow:hidden;background:#1e1f22}
+dialog:has(.pvGuild)::backdrop{background:#050509ce;backdrop-filter:blur(5px)}
+.pvPick section{max-height:52vh;overflow:auto;margin-top:12px}
+.pvPick section button{width:100%;display:flex;text-align:left;align-items:center;gap:14px;padding:12px;border-radius:7px;color:white}
+.pvPick section button:hover{background:#292a31}
+.pvPick section svg{width:17px;color:#ece641}
+.pvPick section span{flex:1}
+.pvPick small,.pvGuild small{display:block;font-size:12px;color:#aeb3bf;overflow-wrap:anywhere}
+.pvGuild{display:grid;grid-template-columns:68px 202px minmax(0,1fr) 210px;grid-template-rows:39px 49px minmax(0,1fr);height:100%;text-align:left;background:#313338;color:#dbdee1;font:14px/1.45 "Segoe UI",sans-serif;letter-spacing:normal;--dim:#b5bac1}
+.pvGuild *{box-sizing:border-box;letter-spacing:normal}
+.pvGuild button,.pvGuild input,.pvGuild select{font:inherit;text-transform:none;min-width:0;min-height:0;box-shadow:none;letter-spacing:normal;color:inherit;width:auto;margin:0;border:0;background:transparent;padding:5px 8px;border-radius:5px}
+.pvGuild button:hover{background:#404249;color:white}
+.pvGuild button:disabled{opacity:.55;cursor:wait}
+.pvGuild button svg{width:18px;height:18px;vertical-align:middle}
+.pvGuild .pvTop{display:flex;align-items:center;gap:12px;grid-column:1/-1;background:#18191c;padding:0 12px;color:#b7bbc5;font-size:12px}
+.pvTop strong{letter-spacing:1.5px;color:#ede94e;font-size:10px}
+.pvGuild .pvTop label{margin:0 0 0 auto;display:flex;align-items:center;gap:6px;font:inherit;text-transform:none;color:inherit}
+.pvGuild .pvTop input{appearance:auto;width:14px;height:14px;accent-color:#5865f2}
+.pvGuild .pvTop input:before,.pvGuild .pvTop input:after{display:none}
+.pvRail{grid-row:2/4;background:#1e1f22;padding:12px 9px}
+.pvRail b,.pvAv,.pvIntro>b{display:grid;place-items:center;border-radius:50%;width:46px;height:46px;color:white;background:#5865f2;font:700 17px "Segoe UI",sans-serif}
+.pvRail b:first-child{background:#35373c;color:#ece641}
+.pvRail b:last-child{border-radius:16px;background:linear-gradient(135deg,#40bb99,#235e82);position:relative}
+.pvRail b:last-child:before{content:'';height:34px;border-radius:4px;position:absolute;left:-9px;width:4px;background:white}
+.pvRail hr{border:0;background:#383a40;height:2px;width:30px;margin:10px auto}
+.pvGuild aside{display:flex;flex-direction:column;grid-row:2/4;background:#2b2d31;overflow:hidden;padding:0}
+.pvGuild aside h3,.pvGuild header{position:static;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:49px;height:49px;background:#2b2d31;border:none;border-bottom:1px solid #202225;padding:0 15px;margin:0;color:#f2f3f5;font:650 16px "Segoe UI",sans-serif;border-radius:0;box-shadow:0 1px 2px #0002}
+.pvGuild header{grid-column:3/-1;background:#313338;min-width:0;z-index:1}
+#pvName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pvTopic{flex:1;min-width:0;color:var(--dim);font:13px "Segoe UI",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:1px solid #51545c;padding-left:12px}
+.pvGuild aside footer{position:static;margin:auto 0 0;padding:9px;background:#232428;display:flex;align-items:center;gap:9px;color:#23a559;border:0}
+.pvGuild footer b{color:white}
+#pvChannels{overflow:auto;padding:0 8px}
+.pvGuild h4{font:700 11px "Segoe UI",sans-serif;text-transform:uppercase;letter-spacing:.5px;color:#acb1bb;margin:20px 6px 7px}
+#pvChannels button{display:block;text-align:left;width:100%;padding:7px;margin:2px 0;font-size:15px;font-weight:500;color:#a8aeb9;white-space:pre;overflow:hidden;text-overflow:ellipsis}
+#pvChannels button.here,#pvChannels button:hover{background:#404249;color:#fff}
+#pvChannels button.unread{color:white;font-weight:700}
+#pvChannels button.unread:after{content:'●';float:right;color:#fff;font-size:11px}
+.pvMembers{grid-column:4;grid-row:3;background:#2b2d31;overflow:auto;padding:0 12px}
+.pvGuild.flipMembers .pvMembers{display:none}
+.pvGuild.flipMembers .pvChat{grid-column:3/-1}
+.pvGuild select,.pvGuild input{background:#1e1f22;color:#efeff2;font-size:13px;padding:7px}
+.pvGuild select{appearance:auto;cursor:pointer}
+.pvGuild #pvEvent,.pvGuild #pvTrigger{width:100%}
+.pvGuild #pvTrigger,.pvGuild #pvRun{background:#5865f2;color:white;margin-top:7px;font-weight:600}
+.pvGuild #pvTrigger:hover,.pvGuild #pvRun:hover{background:#4752c4}
+#pvPeople>div{display:flex;align-items:center;gap:9px;padding:6px;overflow-wrap:anywhere;font-weight:600}
+.pvAv{width:33px;height:33px;font-size:14px;background:#297d77;flex-shrink:0;position:relative}
+.pvAv.app{background:#5865f2}
+#pvPeople>div:nth-of-type(3) .pvAv{background:#a24a7b}
+#pvPeople>div:nth-of-type(4) .pvAv{background:#a85b34}
+#pvPeople .pvAv:after{content:'';background:#23a559;width:9px;height:9px;border-radius:50%;position:absolute;bottom:-2px;right:-2px;border:3px solid #2b2d31}
+.pvGuild em{display:inline-block;font:700 10px/15px "Segoe UI",sans-serif;color:white;background:#5865f2;border-radius:3px;padding:0 4px;vertical-align:1px}
+.pvChat{grid-column:3;grid-row:3;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+#pvLog{flex:1;overflow:auto;padding:20px 16px;display:flex;flex-direction:column;gap:16px;overflow-wrap:anywhere}
+.pvIntro{margin-top:auto;border-bottom:1px solid #43454b;padding-bottom:14px;color:var(--dim)}
+.pvIntro>b{background:#41434a;width:62px;height:62px;font-size:36px}
+.pvGuild .pvIntro h2{font:700 28px/1.2 "Segoe UI",sans-serif;margin:10px 0 6px;color:#fff}
+.pvNotice{font-size:13px;color:#b9bfc9}
+.pvNotice:before{content:'→';color:#4bca95;margin-right:10px}
+.pvGuild article{display:flex;gap:13px;font-size:15px;padding:0;margin:0;background:none;border:0}
+.pvGuild article>div{min-width:0;white-space:pre-wrap}
+.pvGuild article .pvAv{width:39px;height:39px;font-size:16px}
+.pvGuild article b{color:#fff}
+.pvGuild time{font-size:11px;color:#adb1bb;margin-left:5px}
+.pvGuild mark{background:#5865f245;color:#dee0ff;border-radius:3px;padding:1px 3px}
+.pvEmbed{background:#2b2d31;border-left:4px solid;border-radius:4px;margin:6px 0;padding:13px;max-width:430px;font-size:14px}
+.pvEmbed>b{display:block;margin-bottom:5px;font-size:16px}
+.pvEmbed small:not(:empty){margin-top:8px}
+#pvForm{padding:0 15px 12px;max-height:46%;overflow:auto}
+.pvComposer{display:flex;align-items:center;flex-wrap:wrap;gap:7px;padding:10px;background:#383a40;border-radius:9px}
+.pvGuild #pvCmd{font-weight:600;background:#464960;max-width:100%}
+.pvGuild #pvFields{display:contents}
+#pvFields label{display:flex;flex-wrap:wrap;gap:5px;align-items:center;color:#d5d9e3;font:600 12px "Segoe UI",sans-serif;min-width:0;text-transform:none;margin:0;flex:1 1 190px}
+#pvFields label>*{flex:1;min-width:88px}
+.pvGuild #pvRun{margin:0 0 0 auto;padding:7px 10px}
+#pvHint{margin:5px 3px 0}
+@media(max-width:980px){.pvGuild{grid-template-columns:0 155px minmax(0,1fr) 176px}.pvRail{display:none}}
+@media(max-width:760px){.pvGuild{grid-template-columns:0 0 1fr 0;grid-template-rows:38px 44px 46px 1fr;position:relative}.pvGuild aside{grid-row:2;grid-column:1/-1}.pvGuild aside h3,.pvGuild aside footer,.pvGuild .pvTop>span,.pvGuild .pvMembers,#pvChannels h4{display:none}.pvGuild header{grid-row:3}.pvGuild .pvChat{grid-row:4}.pvGuild.flipMembers .pvMembers{display:block;position:absolute;right:0;top:128px;bottom:0;width:190px;z-index:4}.pvGuild #pvChannels{display:flex;gap:4px}#pvChannels button{width:auto;flex-shrink:0}.pvGuild .pvTop{gap:4px}.pvGuild .pvIntro h2{font-size:22px}}
+.pvGuild aside{padding:0!important}
+.pvThumb{float:right;margin-left:14px}
+.pvThumb .pvAv{border-radius:10px}
+.pvGuild #pvMessage{width:100%;margin-top:7px}
+.pvGuild #pvMessage[hidden],.pvPick button[hidden]{display:none!important}
+@media(max-width:760px){.pvGuild #pvChannels{height:44px;align-items:center;overflow-x:auto;overflow-y:hidden}}
