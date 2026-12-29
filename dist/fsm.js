@@ -53,7 +53,7 @@ function workspace(){
  $('#board').style.zoom=scaleFSM
  $('#details').innerHTML=s?inspector(s):'<h4>INSPECTOR</h4><p>Select a state to edit its actions, variables and transitions.</p>'
  document.querySelectorAll('.node').forEach(n=>n.onpointerdown=e=>dragState(e,n))
- if(c){drawLinks();refreshPreview();checkGraph()}
+ if(c){drawLinks();checkGraph()}
 }
 function zoomFSM(n){scaleFSM=Math.max(.5,Math.min(1.6,scaleFSM+n*.1));workspace()}
 
@@ -82,11 +82,6 @@ function setStart(){
  if(gate)first.actions.unshift(gate);list.unshift(first);si=0
  })
 }
-function portEditor(s){
- const t=branch()
- return (ti&&si?'<button class="outline wide" onclick="setStart()">Make start · move lookout here</button>':'')+
- s.ports.map((p,k)=>'<div class="route">'+inputFSM(p,'target',p.key,[['','Unlinked'],...t.states.filter(v=>v!==s).map(v=>[v.id,v.name])])+'<button aria-label="Remove transition" onclick="alter(()=>selected().ports.splice('+k+',1))">×</button></div>').join('')
-}
 function drawLinks(){
  const svg=$('#links');if(!svg)return
  const list=branch().states
@@ -108,7 +103,7 @@ function dragState(e,n){
  n.onpointerup=n.onpointercancel=()=>{n.onpointermove=null;selectOnly(i);if(moved)save()}
 }
 function addNode(){insertState([selected().x+195,selected().y])}
-function removeNode(){if(!confirm('Remove this '+(si?'state':ti?'subfunction':'command and its subfunctions')+'?'))return
+function removeNode(){if(!si&&!confirm(ti?'Remove this subfunction?':'Remove the command and its subfunctions?'))return
  alter(()=>{if(si){const [old]=branch().states.splice(si,1);for(const s of branch().states)for(const p of s.ports||[])if(p.target===old.id)p.target='';si=0}
  else if(ti){command().tracks.splice(ti,1);ti=0}else{
  const [deleted]=machines().splice(ci,1);ci=0
@@ -118,26 +113,39 @@ function removeNode(){if(!confirm('Remove this '+(si?'state':ti?'subfunction':'c
 function selectOnly(i){
  si=i
  document.querySelectorAll('#board .node').forEach((el,k)=>el.classList.toggle('chosen',k===i))
- $('#details').innerHTML=inspector(selected());refreshPreview();checkGraph()
+ $('#details').innerHTML=inspector(selected());checkGraph()
 }
+const fieldNames={commandVariable:'On command',variable:'Store in',userId:'User ID',url:'Link URL',kind:'Field type',field:'Field name',max:'Maximum',left:'First value',right:'Second value',lookout:'Lookout',username:'Username',operator:'Condition'}
 function inputFSM(obj,k,label,options){
- const v=obj[k],index=bindings.push([obj,k])-1
- if(k==='commandVariable'||k==='variable'||k==='lookout'||(obj.type==='Get lookout'&&k!=='type')){
-  const def=definitions().find(d=>d.name===v)
-  const hint=def?def.scope+' · '+def.kind:k==='lookout'?'Lookout':obj.scope||obj.commandScope||obj.outputs?.[k]||'Local'
-  return '<label>'+esc(label||k)+' <small>'+esc(hint)+'</small><button class="variableChoice" aria-haspopup="menu" onclick="pickVariable(event,'+index+')">'+esc(v||'Choose variable…')+'</button></label>'
- }
+ const v=obj[k],index=bindings.push([obj,k,options])-1
+ const title=fieldNames[k]||label||k
  const attr=' onchange="changeFSM('+index+',this)"'
- return '<label>'+esc(label||k)+(options?'<select'+attr+'>'+options.map(([id,l])=>'<option value="'+esc(id)+'" '+(v===id?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select>':typeof v==='boolean'?'<input type="checkbox" '+(v?'checked':'')+attr+'>':k==='message'?'<textarea'+attr+' oninput="previewDraft('+index+',this.value)">'+esc(v)+'</textarea>':'<input type="'+(k==='color'?'color':'text')+'" value="'+esc(v)+'"'+attr+'>')+'</label>'
+ let control
+ if(k==='commandVariable'||k==='variable'||k==='lookout'||obj.type==='Get lookout'){
+  const def=definitions().find(d=>d.name===v)
+  const scope=k==='lookout'?'Lookout':def?.scope||obj.scope||obj.commandScope||obj.outputs?.[k]||'Local'
+  const type=def?.kind||(k==='commandVariable'?'Boolean':obj.kind)
+  const hint=(v?v+' · ':'')+scope+(type?' · '+type:'')
+  control='<button class="variableChoice '+(scope==='Global'?'globalVar':'')+'" title="'+esc(hint)+'" aria-haspopup="menu" onclick="pickVariable(event,'+index+')">'+I(scope==='Global'?'layers':'braces')+'<span>'+esc(v||'Choose variable…')+'</span><small>'+esc(scope)+'</small>'+I('chevron-down')+'</button>'
+ }else if(options){
+  control='<button class="optionChoice" aria-haspopup="menu" onclick="pickOption(event,'+index+')"><span>'+esc(options.find(([id])=>id===v)?.[1]||v)+'</span>'+I('chevron-down')+'</button>'
+ }else if(typeof v==='boolean')control='<input type="checkbox" '+(v?'checked':'')+attr+'>'
+ else if(k==='message')control='<textarea rows="3"'+attr+'>'+esc(v)+'</textarea>'
+ else control='<input type="'+(k==='color'?'color':'text')+'" value="'+esc(v)+'"'+attr+'>'
+ return '<label class="parameter"><span>'+esc(title)+'</span>'+control+'</label>'
+}
+function pickOption(e,index){
+ const [obj,k,options]=bindings[index],rect=e.currentTarget.getBoundingClientRect()
+ openStudioMenu(rect.left,rect.bottom+2,options.map(([id,label])=>[label,()=>changeFSM(index,{value:id,tagName:'SELECT'}),false,obj[k]===id?'check':'blank']))
 }
 let bindings=[]
 function changeFSM(i,el){
  const [o,k]=bindings[i];if(o.type)expandedAction=o
  checkpoint();o[k]=el.type==='checkbox'?el.checked:el.value;save()
  if(el.tagName==='SELECT'||el.type==='checkbox')workspace()
- else{refreshPreview();checkGraph();if(k==='name'&&o===selected())document.querySelector('.node.chosen strong').textContent=selected().name}
+ else{checkGraph();if(k==='name'&&o===selected())document.querySelector('.node.chosen strong').textContent=selected().name}
 }
-function previewDraft(i,value){const [obj,k]=bindings[i],old=obj[k];obj[k]=value;refreshPreview();obj[k]=old}
+
 function inspector(s){
  bindings=[]
  const choices={kind:['Channel','Role','User','String','Integer','Number','Boolean'],scope:['Local','Global'],operator:['equals','differs','contains','greater','less']}
@@ -146,7 +154,7 @@ function inspector(s){
  return '<div class="line"><h4>STATE</h4><button onclick="removeNode()">'+I('trash-2')+'</button></div>'+inputFSM(s,'name','State')+
  (!si?(ti?inputFSM(t,'name','Function'):'<details class="act" open><summary>Create command</summary>'+inputFSM(command(),'name','Command')+inputFSM(command(),'description')+inputFSM(command(),'admin','Admin only')+inputFSM(command(),'private','Private reply')+inputFSM(t,'commandVariable','On command given → variable')+'</details>'):'')+
  s.actions.map((a,i)=>actionRow(a,i,choices)).join('')+
- '<button class="wide outline" onclick="openActions()">＋ Action Browser</button>'+portEditor(s)+'<div id="out"></div>'
+ '<button class="wide outline" onclick="openActions()">＋ Action Browser</button>'+(ti&&si?'<button class="outline wide" onclick="setStart()">Make start · move lookout here</button>':'')
 }
 
 function addAction(){
@@ -157,13 +165,9 @@ function filterAct(q){document.querySelectorAll('#actionList button').forEach(b=
 let expandedAction
 function addNamed(n){dialog.close();expandedAction=action(n);alter(()=>selected().actions[n==='Get lookout'?'unshift':'push'](expandedAction))}
 function toggleAction(i,el){
- checkpoint();selected().actions[i].disabled=!el.checked;save();refreshPreview();checkGraph()
+ checkpoint();selected().actions[i].disabled=!el.checked;save();checkGraph()
 }
-function refreshPreview(){
- const a=selected().actions.find(x=>!x.disabled&&x.type!=='Get lookout'&&x.message)
- $('#out').innerHTML=a?'<h4>PREVIEW</h4><div class="chat"><strong>'+esc(project.name)+'</strong> <em>APP</em><div style="border-left:3px solid '+(a.color||'#5865f2')+';padding:8px"><b>'+esc(a.title||'')+'</b><br>'+sample(a.message).replaceAll('{Welcome channel}','#welcome')+'<br><small>'+esc(a.footer||'')+'</small></div></div>':''
-}
-function fsmHelp(){modal('Command studio','<p><b>Shortcuts</b><br>Right-click state · Choose variable<br>Double-click state · Add defined variables<br>Alt-click or double-click canvas · New state<br>N · New state or first command<br>A or double-click inspector space · Actions<br>Drag a row to a state · Connect<br>Alt-drag a row to empty space · Create and connect<br>F2 · Rename state<br>Ctrl/Cmd+D · Duplicate state without links or entry actions<br>Delete · Remove non-start state<br>Ctrl/Cmd+Z · Undo<br>Esc · Cancel link<br>? · Guide</p><p>Create a command. Right-click Home and choose the command variable, create another state, then click the variable row and destination. Finished always matches. True and false use action checks. Other variables match a nonempty truthy value. Add Get field in Home to collect typed inputs. Global values persist per server. Local values last for one run.</p><p>Drag states to arrange them. Next state links them. Compare and Has role select the false exit when a test fails. Add one test per state.</p><p>Set lookout enables a named event. Add a subfunction and select its Get lookout to map event data into variables. Use {user}, {timestamp} or your own names in messages.</p><p>Use IDs or variables for targets. Edit a field and leave it to save. Admin-only is required for server changes and global writes. Use the Welcome example to try it.</p>')}
+function fsmHelp(){modal('Command studio','<p><b>Shortcuts</b><br>Right-click state · Choose variable<br>Double-click state · Add defined variables<br>Alt-click or double-click canvas · New state<br>N · New state or first command<br>A or double-click inspector space · Actions<br>Drag a row to a state · Connect<br>Alt-drag a row to empty space · Create and connect<br>F2 · Rename state<br>Ctrl/Cmd+D · Duplicate state without links or entry actions<br>Delete · Remove non-start state<br>Ctrl/Cmd+Z · Undo<br>Esc · Cancel link<br>? · Guide</p><p>Create a command. Right-click Home and choose the command variable, create another state, then click the variable row and destination. Finished always matches. True and false use action checks. Other variables match a nonempty truthy value. Add Get field in Home to collect typed inputs. Global values persist per server. Local values last for one run.</p><p>Drag states to arrange them. Right-click a transition row to disconnect or remove it. Compare and Has role select the false exit when a test fails. Add one test per state.</p><p>Set lookout enables a named event. Add a subfunction and select its Get lookout to map event data into variables. Use {user}, {timestamp} or your own names in messages.</p><p>Use IDs or variables for targets. Edit a field and leave it to save. Admin-only is required for server changes and global writes. Use the Welcome example to try it.</p>')}
 
 function boardPoint(x,y){
  const rect=$('#board').getBoundingClientRect()
@@ -347,8 +351,14 @@ function actionRow(a,i,choices){
   control('Move up','↑','reorder('+i+','+(i-1)+')',fixed||!i||selected().actions[i-1]?.type==='Get lookout')+
   control('Move down','↓','reorder('+i+','+(i+1)+')',fixed||i===selected().actions.length-1)+
   control('Delete action',I('trash-2')||'×','alter(()=>selected().actions.splice('+i+',1))')+'</summary>'
+ const sections={
+  'Send embed':{title:'Content',author:'Branding',thumbnail:'Media',url:'Link and time'},
+  'Get field':{variable:'Output'},
+  'Get lookout':{user:'Event outputs'},
+  'Create role':{variable:'Output'},'Create channel':{variable:'Output'}
+ }
  const body=Object.keys(a).filter(k=>!['type','disabled','scope','outputs'].includes(k)).map(k=>
-  inputFSM(a,k,a.type==='Get lookout'&&k!=='lookout'?k+' → variable':k,k==='event'?Object.entries(watches):choices[k]?.map(n=>[n,n]))).join('')
+  (sections[a.type]?.[k]?'<h5>'+sections[a.type][k]+'</h5>':'')+inputFSM(a,k,k,k==='event'?Object.entries(watches):choices[k]?.map(n=>[n,n]))).join('')
  return '<details class="act" data-action="'+i+'" '+(a===expandedAction?'open':'')+'>'+header.replace('<summary ','<summary draggable="'+!fixed+'" ')+body+'</details>'
 }
 function reorder(from,to){
@@ -417,23 +427,35 @@ function groups(){
  }
  return {Local:[...local],Global:[...global],Predefined:builtins}
 }
+const menuSymbols=new Map([
+ ['New state',['plus','N']],['New command',['terminal']],['New subfunction',['git-branch']],['Undo',['rotate-ccw','Ctrl Z']],
+ ['Delete state',['trash-2','Del']],['Set home state',['play']],['Duplicate state',['copy','Ctrl D']],
+ ['Predefined variables',['blocks']],['User defined variables',['braces']],['Global variables',['layers']],
+ ['＋ New variable',['plus']],['＋ New lookout',['plus']],['Disconnect arrow',['cable']],['Remove transition',['trash-2']]
+])
 function openStudioMenu(x,y,entries){
  document.querySelector('.studioMenu')?.remove()
  const root=document.createElement('div')
  root.className='studioMenu';root.popover='auto';root.setAttribute('role','menu')
  function panel(items){
   const box=document.createElement('div');box.className='menuPanel'
-  for(const [label,run,disabled] of items){
-   const b=document.createElement('button');b.textContent=label;b.disabled=!!disabled
+  for(const [label,run,disabled,override] of items){
+   const b=document.createElement('button');b.disabled=!!disabled;b.setAttribute('role','menuitem')
+   const [symbol,shortcut]=menuSymbols.get(label)||[]
+   const icon=override||symbol||'braces'
+   if(['Undo','Predefined variables','User defined variables','＋ New variable'].includes(label)&&box.children.length&& !box.querySelector('[aria-haspopup]'))b.className='menuBreak'
+   if(label==='Delete state'||label==='Remove transition')b.classList.add('destructive')
+   b.innerHTML='<i>'+(icon==='blank'?'':I(icon))+'</i><span>'+esc(label.replace(/^＋ /,''))+'</span>'+(shortcut?'<kbd>'+shortcut+'</kbd>':'')
    const nested=Array.isArray(run)
-   if(nested)b.setAttribute('aria-haspopup','menu')
+   if(nested){b.setAttribute('aria-haspopup','menu');b.insertAdjacentHTML('beforeend',I('chevron-right'))}
    const reveal=()=>{
     if(box!==root.firstChild)return
     root.querySelector('.subPanel')?.remove()
+    box.querySelector('.activeItem')?.classList.remove('activeItem')
     if(!nested)return
-    const sub=panel(run);sub.classList.add('subPanel');root.append(sub)
+    b.classList.add("activeItem");const sub=panel(run);sub.classList.add('subPanel');root.append(sub)
     const r=b.getBoundingClientRect()
-    sub.style.left=Math.max(2,r.right+sub.offsetWidth>innerWidth?r.left-sub.offsetWidth:r.right-1)+'px'
+    sub.style.left=Math.max(2,r.right+sub.offsetWidth>innerWidth?r.left-sub.offsetWidth+2:r.right-2)+'px'
     sub.style.top=Math.max(3,Math.min(r.top,innerHeight-sub.offsetHeight-4))+'px'
    }
    b.onmouseenter=b.onfocus=reveal
@@ -445,6 +467,15 @@ function openStudioMenu(x,y,entries){
  const first=panel(entries);root.append(first);document.body.append(root)
  root.ontoggle=e=>{if(e.newState==='closed')root.remove()}
  root.showPopover()
+ root.onkeydown=e=>{
+  const active=document.activeElement,box=active.closest('.menuPanel')||first
+  const buttons=[...box.querySelectorAll('button:enabled')],i=buttons.indexOf(active)
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+   e.preventDefault();buttons[(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus()
+  }else if(e.key==='ArrowRight'&&active.hasAttribute('aria-haspopup'))active.click()
+  else if(e.key==='ArrowLeft'&&box!==first)first.querySelector('.activeItem')?.focus()
+ }
+ root.tabIndex=-1;root.focus({preventScroll:true})
  first.style.left=Math.max(3,Math.min(x,innerWidth-first.offsetWidth-4))+'px'
  first.style.top=Math.max(3,Math.min(y,innerHeight-first.offsetHeight-4))+'px'
 }
@@ -473,7 +504,7 @@ function variableMenus(assign,stateMode=false){
  const data=groups()
  if(stateMode)data.Predefined=[...transitions,...builtins]
  const options=scope=>{
-  const rows=data[scope].map(name=>[name,()=>alter(()=>assign(name,scope)),stateMode&&selected().ports.some(p=>p.key===name)])
+  const rows=data[scope].map(name=>[name,()=>alter(()=>assign(name,scope)),stateMode&&selected().ports.some(p=>p.key===name),scope==='Global'?'layers':scope==='Predefined'?'blocks':'braces'])
   if(scope!=='Predefined')rows.push(['＋ New variable',()=>newVariable(scope,assign)])
   return rows
  }
@@ -503,6 +534,13 @@ function showVariables(e){
  if(!node)return openStudioMenu(e.clientX,e.clientY,[
   ['New state',()=>insertState(point),!branch()],['New command',()=>createGraph()],['New subfunction',()=>createGraph(true),!command()],['Undo',undoFSM,!historyFSM.length]])
  selectOnly(+node.dataset.node)
+ const port=e.target.closest('.port')
+ if(port){
+  const k=[...node.querySelectorAll('.port')].indexOf(port),p=selected().ports[k]
+  return openStudioMenu(e.clientX,e.clientY,[
+   ['Disconnect arrow',()=>alter(()=>p.target=''),!p.target],
+   ['Remove transition',()=>alter(()=>selected().ports.splice(k,1))]])
+ }
  const assign=key=>{if(!selected().ports.some(p=>p.key===key))selected().ports.push({key,target:''})}
  openStudioMenu(e.clientX,e.clientY,[
   ['Delete state',removeNode,!si],['Set home state',setStart,!ti||!si],

@@ -846,3 +846,54 @@ dialog #actionList button:before{content:'＋';color:var(--y);margin-right:8px}
 .menuPanel button:has(+button[aria-haspopup]):not([aria-haspopup]){border-bottom:1px solid #414149}
 #newDef label{display:block;margin:12px 0}
 #newDef select{width:100%;background:#141418;color:white;padding:8px;border:1px solid #43434a;border-radius:6px}
+
+/* Compact inspector. Variables carry their scope and a binding icon. */
+.fsm #details{container-type:inline-size;padding:9px;background:#17181c}
+.fsm #details>.line:first-child{margin-bottom:6px}
+.fsm #details h4{font-size:10px;letter-spacing:1.2px;color:#aaaeb9;margin:5px 0}
+.fsm #details details.act{background:#1e2025;border:1px solid #101115;border-radius:4px;margin:3px 0;overflow:hidden}
+.fsm #details details.act summary{padding:4px 6px;background:#2b2d34;font-size:11.5px;font-weight:600;min-height:29px}
+.fsm #details details.act[open] summary{background:#34363f;border-bottom:1px solid #111217}
+.fsm #details details.act[open]{padding-bottom:5px}
+.fsm #details summary .grip{color:#9699a4;padding-right:3px}
+.fsm #details summary .actName{line-height:16px}
+.fsm #details summary input[type=checkbox],.fsm #details .parameter input[type=checkbox]{appearance:auto;position:static;display:block;width:13px;height:13px;min-width:13px;margin:0 4px;accent-color:#ede74a;cursor:pointer}
+.fsm #details input[type=checkbox]::before,.fsm #details input[type=checkbox]::after{display:none}
+.fsm #details .parameter{display:grid;grid-template-columns:minmax(76px,34%) minmax(0,1fr);align-items:center;gap:6px;margin:4px 8px;line-height:1.3;text-transform:none;color:#c7cad3;font-weight:450;font-size:11.5px}
+.fsm #details>.parameter{margin:5px 0 10px}
+.fsm #details .parameter>span:first-child::first-letter{text-transform:uppercase}
+.fsm #details .parameter>span:first-child{overflow-wrap:anywhere}
+.fsm #details .parameter:has(textarea){align-items:start}
+.fsm #details .parameter:has(textarea)>span{padding-top:5px}
+.fsm #details .parameter :is(input:not([type=checkbox]),textarea,button){min-width:0;width:100%;margin:0;padding:4px 7px;border-radius:4px;border:1px solid #3c3f48;background:#101115;font:11.5px/1.35 Inter,sans-serif;color:#eeeef3;min-height:26px;text-transform:none;text-align:left}
+.fsm #details .parameter textarea{resize:vertical;min-height:52px}
+.fsm #details .parameter input[type=color]{height:26px;padding:2px}
+.fsm #details .parameter button{display:flex;align-items:center;justify-content:flex-start;gap:5px;background:linear-gradient(#383b43,#2d3038);border-color:#50535e;box-shadow:0 1px 2px #0003;cursor:pointer}
+.fsm #details .parameter button>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.fsm #details .parameter button>svg{width:13px;height:13px;flex-shrink:0}
+.fsm #details .parameter button.variableChoice{background:#202c41;border-color:#405a81;color:#aeceff;font-weight:600}
+.fsm #details .parameter button.globalVar{background:#302644;border-color:#604989;color:#d5b9ff}
+.fsm #details .parameter button.variableChoice:after{display:none}
+.fsm #details .parameter button small{font:500 9px/14px Inter,sans-serif;color:inherit;opacity:.85}
+.fsm #details .parameter button:hover{filter:brightness(1.25)}
+.fsm #details .parameter :focus-visible{outline:1px solid var(--y);outline-offset:1px}
+.fsm #details .act h5{font:600 10px Inter,sans-serif;color:#babec8;border-top:1px solid #35363f;margin:8px 8px 4px;padding-top:7px;letter-spacing:.35px}
+@container (max-width:320px){.fsm #details .parameter button small{display:none}}
+@container (max-width:245px){.fsm #details .parameter{grid-template-columns:minmax(0,1fr);gap:2px;margin:6px}.fsm #details .parameter:has(input[type=checkbox]){grid-template-columns:1fr auto}}
+.studioMenu .menuPanel{width:min(240px,47vw);background:#27282c;border:1px solid #48494e;box-shadow:0 8px 26px #0008,0 1px 3px #0006;border-radius:6px;padding:4px;scrollbar-color:#55575d transparent}
+.studioMenu .menuPanel button{justify-content:flex-start;gap:8px;min-height:27px;padding:5px 7px;line-height:16px;font:12px/16px Inter,sans-serif;color:#efeff2;border-radius:3px}
+.studioMenu .menuPanel button:after{display:none}
+.studioMenu .menuPanel button>i{display:grid;place-items:center;width:16px;flex-shrink:0;color:#c5c9d4}
+.studioMenu .menuPanel button>span{flex:1;text-align:left}
+.studioMenu .menuPanel button svg{width:14px;height:14px}
+.studioMenu .menuPanel button>svg{width:12px;color:#c2c5cd}
+.studioMenu .menuPanel button kbd{font:11px Inter,sans-serif;color:#bbbcc5}
+.studioMenu .menuPanel button.menuBreak{margin-top:7px;position:relative}
+.studioMenu .menuPanel button.menuBreak:before{content:'';position:absolute;left:30px;right:5px;top:-4px;height:1px;background:#44454a}
+.studioMenu .menuPanel button:enabled:is(:hover,:focus-visible,.activeItem){background:#404249;color:white;outline:none}
+.studioMenu .menuPanel button.destructive:enabled:hover{background:#5b2e39;color:#ffd2d9}
+.studioMenu .menuPanel button:disabled{opacity:.42}
+.fsm #details .parameter button.optionChoice{background:linear-gradient(#393c44,#30323b);border-color:#4d515d}
+.fsm #details .parameter button.optionChoice svg{color:#c1c5d1}
+.fsm #details .parameter button.variableChoice>span{overflow-wrap:anywhere;white-space:normal}
+.studioMenu .menuPanel button.menuBreak{border-bottom:0}
