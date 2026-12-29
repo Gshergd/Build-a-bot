@@ -967,3 +967,11 @@ body:has(.focusStudio){overflow:hidden}
 #tree .commandGroup button.treeDelete{display:grid;place-items:center;flex:0 0 24px;width:24px;padding:4px;color:#a0a2ad}
 #tree .treeDelete svg{width:13px;height:13px}
 #tree .commandGroup button.treeDelete:is(:hover,:focus-visible){background:#47252c;color:#ff8994}
+#details .permissionList label{display:flex;gap:6px;align-items:center;text-transform:none}
+#details .act .fieldNote,#details .permissionList small{display:block;color:#bdbfc8;margin:4px 9px 9px;font-size:11px}
+#actionList section{flex:none}
+#actionList section h4{font-size:11px;color:var(--y);margin:14px 6px 5px;text-transform:uppercase;letter-spacing:.5px}
+#actionList section:not(:has(button:not([style*="display: none"]))){display:none}
+.fsm #details .copyField{display:flex;align-items:center;justify-content:space-between;width:calc(100% - 16px);margin:5px 8px;padding:5px 8px;background:#11141a;border:1px dashed #4c5a72;color:#afcfff;cursor:pointer}
+#details .copyField svg{width:13px;height:13px}
+#details .copyField:hover{border-color:var(--y);color:var(--y)}

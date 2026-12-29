@@ -68,29 +68,44 @@ async function main(req,env){
 export default {async fetch(req,env){try{return await main(req,env)}catch{return json({error:'Service unavailable'},503)}}}
 
 async function github(req,env,url,sql,id,get){
- const {GH_CLIENT_ID:client_id,GH_CLIENT_SECRET:client_secret,GH_APP_SLUG:slug}=env
+ const [client_id,client_secret,slug]=[env.GH_CLIENT_ID,env.GH_CLIENT_SECRET,env.GH_APP_SLUG].map(v=>(v||'').trim())
  const route=url.pathname.slice('/api/github/'.length),q=url.searchParams
  const configured=!!(client_id&&client_secret&&slug&&/^[a-z0-9-]+$/i.test(slug))
  const redirect_uri=origin+'/api/github/callback'
- const result=ok=>redirect('/studio?github='+(ok?'connected':'failed'),cookie('ghflow','',0))
+ const result=status=>redirect('/studio?github='+status)
  if(!configured)return json({configured:false})
  const install='https://github.com/apps/'+slug+'/installations/new'
- if(route==='connect'){
-  const verifier=random(),state=await hash(id+verifier)
-  return redirect('https://github.com/login/oauth/authorize?'+new URLSearchParams({
-   client_id,redirect_uri,state,code_challenge:await hash(verifier),code_challenge_method:'S256'
-  }),cookie('ghflow',verifier,600))
- }
- if(route==='callback'){
-  const verifier=get('ghflow')
-  if(!verifier||q.get('state')!==await hash(id+verifier)||!q.get('code'))return result(false)
-  const r=await fetch('https://github.com/login/oauth/access_token',{method:'POST',headers:{Accept:'application/json'},
-   body:new URLSearchParams({client_id,client_secret,redirect_uri,code:q.get('code'),code_verifier:verifier})})
-  const data=await r.json()
-  if(!r.ok||!data.access_token)return result(false)
-  await sql('DELETE FROM github_sessions WHERE expiry<=?',Date.now()).run()
-  await sql('INSERT OR REPLACE INTO github_sessions VALUES (?,?,?)',id,data.access_token,Date.now()+1000*Math.min(data.expires_in||28800,28800)).run()
-  return result(true)
+ if(route==='connect'||route==='callback'){
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS github_flows(state TEXT PRIMARY KEY,sid TEXT NOT NULL,verifier TEXT NOT NULL,expiry INTEGER NOT NULL)').run()
+  if(route==='connect'){
+   const verifier=random(),state=random()
+   await sql('DELETE FROM github_flows WHERE expiry<=?',Date.now()).run()
+   await sql('INSERT INTO github_flows VALUES (?,?,?,?)',state,id,verifier,Date.now()+600000).run()
+   return redirect('https://github.com/login/oauth/authorize?'+new URLSearchParams({
+    client_id,redirect_uri,state,code_challenge:await hash(verifier),code_challenge_method:'S256'
+   }))
+  }
+  const state=q.get('state')
+  if(!state)return result('missing_state')
+  const flow=await sql('SELECT verifier FROM github_flows WHERE state=? AND sid=? AND expiry>?',state,id,Date.now()).first()
+  if(!flow)return result('expired')
+  const used=await sql('DELETE FROM github_flows WHERE state=? AND sid=?',state,id).run()
+  if(!used.meta.changes)return result('expired')
+  if(q.get('error')==='access_denied')return result('denied')
+  if(!q.get('code'))return result('missing_code')
+  try{
+   const r=await fetch('https://github.com/login/oauth/access_token',{method:'POST',redirect:'error',
+    headers:{Accept:'application/json','Content-Type':'application/x-www-form-urlencoded','User-Agent':'Secretary-Studio'},
+    body:new URLSearchParams({client_id,client_secret,redirect_uri,code:q.get('code'),code_verifier:flow.verifier}).toString()})
+   const data=await r.json()
+   if(!r.ok||!data.access_token){
+    const errors=['incorrect_client_credentials','redirect_uri_mismatch','bad_verification_code','unverified_user_email','bad_verification_code_verifier']
+    return result(errors.includes(data.error)?data.error:'exchange')
+   }
+   await sql('DELETE FROM github_sessions WHERE expiry<=?',Date.now()).run()
+   await sql('INSERT OR REPLACE INTO github_sessions VALUES (?,?,?)',id,data.access_token,Date.now()+1000*Math.min(data.expires_in||28800,28800)).run()
+   return result('connected')
+  }catch{return result('service')}
  }
  if(route==='disconnect'&&req.method==='POST'){
   await sql('DELETE FROM github_sessions WHERE sid=?',id).run()

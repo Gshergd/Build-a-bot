@@ -8,12 +8,14 @@ async function previewBot(){
  let seq=500,active,chosen,busy=false,admin=true,invites=0,view,person,initial=true
  const $p=s=>view.querySelector(s)
  const has=()=>true,perms={has},cache=m=>{m.find=fn=>[...m.values()].find(fn);return m}
+ const flags=Object.fromEntries(['Administrator',...accessFlags].map((k,i)=>[k,1n<<BigInt(i)]))
+ const granted=new Set(),access={has:flag=>admin||granted.has(flag)}
  const guild={id:'900',name:'The Workshop',ownerId:'201',channels:{cache:cache(channels)},roles:{cache:cache(roles)},
   members:{cache:members,fetch:async id=>{if(!members.has(id))throw Error('Choose a member in the preview server.');return members.get(id)}},
   invites:{fetch:async()=>[{code:'demo',uses:invites,inviter:person.user}]},get memberCount(){return members.size+1}}
  const history=(ch,payload)=>{
   if(adapter.closed)return
-  ch.posts.push({...payload,time:now()})
+  ch.posts.push({id:String(++seq),...payload,time:now()})
   if(ch!==active)ch.unread=true
   if(view?.isConnected){sidebar();if(ch===active)messages()}
  }
@@ -23,7 +25,27 @@ async function previewBot(){
   if(value.content?.length>2000||value.embeds?.[0]?.description?.length>4096)throw Error('Message exceeds the Discord length limit.')
   history(ch,{...value,app:true,privateReply})
   const post=ch.posts.at(-1)
-  return {react:async emoji=>{post.reaction=emoji;messages()}}
+  return messageMethods(ch,post)
+ }
+ function messageMethods(ch,post){
+  if(!post)throw Error('Message not found in this preview channel.')
+  return {id:post.id,react:async emoji=>{post.reaction=emoji;messages()},edit:async body=>{if(!post.app)throw Error('Only bot posts can be edited.');Object.assign(post,body);messages()},
+   pin:async()=>{post.pinned=true;messages()},unpin:async()=>{post.pinned=false;messages()},
+   delete:async()=>{ch.posts.splice(ch.posts.indexOf(post),1);messages()},startThread:async({name})=>{channel(name);notice('Thread created: '+name)}}
+ }
+ function renderComponents(p){
+  return (p.components||[]).map(container=>'<section class="pvV2" style="border-color:#'+container.accent_color.toString(16).padStart(6,'0')+'">'+container.components.map(item=>{
+   if(item.type===10)return '<div>'+format(item.content).replace(/^## (.*)/,'<strong>$1</strong>')+'</div>'
+   if(item.type===14)return '<hr>'
+   return item.components.map(b=>b.type===2?'<button data-pvc="'+esc(b.custom_id)+'" data-post="'+p.id+'" class="tone'+b.style+'">'+esc(b.label)+'</button>':'<select data-pvc="'+esc(b.custom_id)+'" data-post="'+p.id+'"><option value="">Choose…</option>'+b.options.map(opt=>'<option value="'+esc(opt.value)+'">'+esc(opt.label)+'</option>').join('')+'</select>').join('')
+  }).join('')+'</section>').join('')
+ }
+ async function component(el){
+  const menu=el.tagName==='SELECT'
+  const message={guild,channel:active,id:el.dataset.post}
+  let acknowledged=false
+  await emit('interactionCreate',{guild,user:person.user,channel:active,message,customId:el.dataset.pvc,values:menu?[el.value]:[],isButton:()=>!menu,isStringSelectMenu:()=>menu,isChatInputCommand:()=>false,deferUpdate:async()=>{acknowledged=true}})
+  if(!acknowledged)notice('No active lookout matched '+el.dataset.pvc+'.')
  }
  function channel(name,id=String(++seq),dm=false){
   const ch={name,id,dm,posts:[],guild,permissionsFor:()=>perms,send:async p=>send(ch,p),
@@ -31,25 +53,30 @@ async function previewBot(){
    setTopic:async topic=>{ch.topic=topic;notice('Updated #'+ch.name+' topic');sidebar()},
    setRateLimitPerUser:async seconds=>{ch.slow=seconds;notice('Slowmode in #'+ch.name+' · '+seconds+' seconds')},
    bulkDelete:async n=>({size:ch.posts.splice(-n).length})}
+  ch.type=0;ch.sendTyping=async()=>notice('Typing in #'+ch.name)
+  ch.messages={fetch:async id=>messageMethods(ch,ch.posts.find(p=>p.id===id))}
   channels.set(id,ch);return ch
  }
  function role(name,id=String(++seq)){
   const r={name,id,guild,editable:true,permissions:{has:()=>false}}
-  roles.set(id,r);return r
+  r.setName=async n=>{r.name=n;notice('Role renamed to '+n)};r.setColor=async color=>{r.hexColor=color;notice('Role color set to '+color)};roles.set(id,r);return r
  }
  function member(username,id=String(++seq)){
   const user={id,username,createdAt:new Date('2023-05-01'),displayAvatarURL:()=>'preview-avatar:'+id,send:async p=>send(channels.get('dm'+id)||channel(username,'dm'+id,true),p)}
   const remove=async verb=>{members.delete(id);notice(username+' was '+verb)}
-  const held=new Map()
+  const held=cache(new Map())
   const m={id,guild,user,joinedAt:new Date(),joinedTimestamp:Date.now(),kick:()=>remove('kicked'),ban:()=>remove('banned'),
    timeout:async ms=>{m.until=Date.now()+ms;notice(username+' timed out for '+ms/1000+' seconds')},
    setNickname:async n=>{m.nickname=n;notice('Nickname updated for '+username)},
    roles:{cache:held,highest:{comparePositionTo:()=>1},add:async r=>{held.set(r.id,r);notice(username+' received @'+r.name)},remove:async r=>{held.delete(r.id);notice(username+' lost @'+r.name)}}}
+  m.permissions=id==='201'?access:{has:()=>false}
+  m.voice={channelId:null,setChannel:async c=>{m.voice.channelId=c.id;notice(username+' moved to '+c.name)},disconnect:async()=>{m.voice.channelId=null;notice(username+' disconnected')},setMute:async flag=>notice(username+(flag?' muted':' unmuted')),setDeaf:async flag=>notice(username+(flag?' deafened':' undeafened'))}
   members.set(id,m);return m
  }
  active=channel('general','101');channel('welcome','102');channel('bot-testing','103');channel('announcements','104')
+ channel('Lounge','105').type=2;channel('Studio','106').type=2
  person=member('You','201');member('Nova','202');member('Kai','203');role('Member','301');role('Moderator','302')
- guild.channels.create=async({name})=>{const ch=channel(name);notice('Created #'+name);return ch}
+ guild.channels.create=async({name,type})=>{const ch=channel(name);ch.type=type;notice('Created #'+name);return ch}
  guild.roles.create=async({name})=>{const r=role(name);notice('Created @'+name);return r}
  class Builder{
   constructor(){this.fields=[]}
@@ -61,7 +88,8 @@ async function previewBot(){
   setMaxLength(v){this.maxLength=v;return this}
   setDMPermission(){return this}
   setDefaultMemberPermissions(){this.restricted=true;return this}
-  addChannelTypes(){return this}
+  addChannelTypes(...types){this.types=types;return this}
+  addChoices(...options){this.choices=options.map(o=>[o.value,o.name]);return this}
  }
  for(const kind of ['Channel','User','Role','Integer','Boolean','String','Number'])Builder.prototype['add'+kind+'Option']=function(fn){
   const field=new Builder();field.kind=kind;fn(field);this.fields.push(field);return this
@@ -76,7 +104,7 @@ async function previewBot(){
  }
  const emit=async(name,...args)=>{for(const fn of handlers.get(name)||[])await fn(...args)}
  const adapter={closed:false,log:{log(){},error:e=>notice('Bot error · '+(e.message||e))},load(path){
-  if(path==='discord.js')return {Client,SlashCommandBuilder:Builder,PermissionFlagsBits:{},ChannelType:{},GatewayIntentBits:{}}
+  if(path==='discord.js')return {Client,SlashCommandBuilder:Builder,PermissionFlagsBits:flags,ChannelType:{GuildText:0,GuildVoice:2,GuildAnnouncement:5,GuildCategory:4,GuildStageVoice:13,GuildForum:15},GatewayIntentBits:{}}
   if(path==='node:fs')return {existsSync:()=>false,writeFileSync(){},renameSync(){}}
   if(path==='./machine.js')return (client,graphs)=>wireMachines(client,graphs,adapter)
   if(path.startsWith('./packages/'))return catalog.find(d=>path==='./packages/'+d.key+'.js')?.run
@@ -113,7 +141,21 @@ async function previewBot(){
   $p('#pvMembersToggle').onclick=()=>view.classList.toggle('flipMembers')
   for(const c of commands)$p('#pvCmd').add(new Option('/'+c.name,c.name,false,c===chosen))
   $p('#pvCmd').onchange=e=>{chosen=commands[e.target.selectedIndex];fields()}
-  for(const [key,name] of Object.entries(watches))$p('#pvEvent').add(new Option(name,key))
+  for(const [title,items] of Object.entries(eventGroups)){
+   if(title==='Components')continue
+   const group=document.createElement('optgroup');group.label=title
+   for(const [key,name] of Object.entries(items))group.append(new Option(name,key))
+   $p('#pvEvent').append(group)
+  }
+  $p('#pvLog').onclick=e=>{const btn=e.target.closest('button[data-pvc]');if(btn)run(()=>component(btn))}
+  $p('#pvLog').onchange=e=>{if(e.target.dataset.pvc&&e.target.value)run(()=>component(e.target))}
+  const panel=document.createElement('details');panel.className='pvRights';panel.innerHTML='<summary>Test permissions</summary>'
+  for(const name of [...new Set(model.machines.flatMap(c=>c.permissions||[]))]){
+   const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox'
+   check.onchange=()=>check.checked?granted.add(flags[name]):granted.delete(flags[name])
+   label.append(check,readable(name));panel.append(label)
+  }
+  if(panel.children.length>1)$p('#pvPeople').before(panel)
   $p('#pvEvent').onchange=e=>$p('#pvMessage').hidden=!e.target.value.startsWith('message')
   $p('#pvTrigger').onclick=()=>run(eventTest)
   $p('#pvForm').onsubmit=e=>{e.preventDefault();run(invoke)}
@@ -160,7 +202,7 @@ async function previewBot(){
    if(p.notice)return '<div class="pvNotice">'+esc(p.notice)+'</div>'
    const name=p.app?bot:p.sender||'You'
    return '<article>'+avatar(name,p.app?'app':'')+'<div><b>'+esc(name)+'</b>'+(p.app?' <em>APP</em>':'')+' <time>'+esc(p.time)+'</time><div>'+format(p.content||'')+'</div>'+
-    (p.embeds||[]).map(e=>'<section class="pvEmbed" style="border-color:#'+(e.color||0).toString(16).padStart(6,'0')+'">'+media(e.thumbnail?.url)+(e.author?'<small>'+esc(e.author.name)+'</small>':'')+'<b>'+format(e.title||'')+'</b>'+format(e.description)+media(e.image?.url)+'<small>'+esc(e.footer?.text||'')+(e.timestamp?(e.footer?.text?' · ':'')+esc(p.time):'')+'</small></section>').join('')+
+    renderComponents(p)+(p.pinned?'📌 ':'')+(p.embeds||[]).map(e=>'<section class="pvEmbed" style="border-color:#'+(e.color||0).toString(16).padStart(6,'0')+'">'+media(e.thumbnail?.url)+(e.author?'<small>'+esc(e.author.name)+'</small>':'')+'<b>'+format(e.title||'')+'</b>'+format(e.description)+(e.fields||[]).map(f=>'<div><b>'+format(f.name)+'</b><br>'+format(f.value)+'</div>').join('')+media(e.image?.url)+'<small>'+esc(e.footer?.text||'')+(e.timestamp?(e.footer?.text?' · ':'')+esc(p.time):'')+'</small></section>').join('')+
     (p.privateReply?'<small>Only you can see this</small>':'')+(p.reaction?'<mark>'+esc(p.reaction)+' 1</mark>':'')+'</div></article>'
   }).join('')
   log.scrollTop=log.scrollHeight
@@ -171,7 +213,7 @@ async function previewBot(){
   for(const f of chosen.fields){
    const label=document.createElement('label')
    label.textContent=f.name+(f.required?' *':'');label.title=f.description
-   const options={Channel:[...channels.values()].filter(c=>!c.dm).map(c=>[c.id,'#'+c.name]),Role:[...roles.values()].map(r=>[r.id,'@'+r.name]),User:[...members.values()].map(m=>[m.id,'@'+m.user.username]),Boolean:[['true','True'],['false','False']]}[f.kind]
+   const options=f.choices||{Channel:[...channels.values()].filter(c=>!c.dm&&(!f.types||f.types.includes(c.type))).map(c=>[c.id,'#'+c.name]),Role:[...roles.values()].map(r=>[r.id,'@'+r.name]),User:[...members.values()].map(m=>[m.id,'@'+m.user.username]),Boolean:[['true','True'],['false','False']]}[f.kind]
    const el=document.createElement(options?'select':'input')
    el.required=!!f.required;el.setAttribute('aria-label',f.name)
    if(options){el.add(new Option('Choose '+f.kind.toLowerCase(),''));for(const [id,name] of options)el.add(new Option(name,id))}
@@ -184,7 +226,7 @@ async function previewBot(){
    }
    label.append(el);box.append(label)
   }
-  $p('#pvHint').textContent=(chosen.restricted?'Admin · ':'')+chosen.description+' · Enter to run'
+  $p('#pvHint').textContent=(chosen.restricted?'Restricted · ':'')+chosen.description+' · Enter to run'
  }
  async function run(fn){
   if(busy)return
@@ -214,7 +256,7 @@ async function previewBot(){
   })
   const value=k=>args.get(k)?.value??null
   const interaction={guild,guildId:guild.id,channel:ch,user:person.user,member:person,commandName:chosen.name,createdTimestamp:Date.now(),
-   isChatInputCommand:()=>true,inCachedGuild:()=>true,memberPermissions:{has:()=>admin},
+   isChatInputCommand:()=>true,inCachedGuild:()=>true,memberPermissions:access,
    options:{get:k=>args.get(k),getString:value,getInteger:value,getChannel:k=>args.get(k)?.channel,getRole:k=>args.get(k)?.role,getUser:k=>args.get(k)?.user},
    async deferReply(o){this.deferred=true;this.hidden=o.flags===64},
    async reply(p){this.replied=true;return send(ch,p,this.hidden||p.flags===64)},
@@ -228,12 +270,41 @@ async function previewBot(){
   if(key==='guildMemberAdd'){invites++;m=member('Riley '+(members.size-2))}
   if(key==='guildMemberRemove'&&m!==person)members.delete(m.id)
   const obj={guild,channel:ch,user:m.user,member:m,content:$p("#pvMessage").value,id:'301',joinedTimestamp:m.joinedTimestamp}
-  const args=key.startsWith('messageReaction')?[{message:obj,emoji:{name:'👍'}},m.user]:
+  const args=key==='messageReactionRemoveAll'?[obj]:key.startsWith('messageReaction')?[{message:obj,emoji:{name:'👍'}},m.user]:
     key.startsWith('guildMember')?[m]:key.startsWith('channel')?[ch]:[obj]
-  if(key==='messageCreate')history(ch,{sender:m.user.username,content:obj.content})
+  if(key==='messageCreate'){history(ch,{sender:m.user.username,content:obj.content});obj.id=ch.posts.at(-1).id}
   else notice(watches[key]+' · '+m.user.username)
-  if(!handlers.has(key))notice('No listener is registered for this event.')
-  await emit(key,...args)
+  let gateway=key,params=args
+  const old={...obj,name:'Before',content:'Previous message',nickname:'Before',roles:{cache:cache(new Map())}}
+  const next={...obj,name:'After',nickname:'After',roles:{cache:cache(new Map())}}
+  if(key.startsWith('voiceChannel')){
+   gateway=key.replace('voiceChannel','channel')
+   const vc=channels.get('105');vc.isVoiceBased=()=>true
+   params=gateway==='channelUpdate'?[{...vc,name:'Old lounge'},vc]:[vc]
+  }else if(key.startsWith('voice')){
+   gateway='voiceStateUpdate'
+   const a={...obj,channel:channels.get('105'),channelId:'105'},b={...a}
+   if(key==='voiceJoin'){a.channel=null;a.channelId=null}
+   if(key==='voiceLeave'){b.channel=null;b.channelId=null}
+   if(key==='voiceMove'){b.channel=channels.get('106');b.channelId='106'}
+   for(const [k,on,off] of [['mute','voiceMute','voiceUnmute'],['deaf','voiceDeafen','voiceUndeafen'],['streaming','voiceStreamStart','voiceStreamEnd'],['selfVideo','voiceVideoStart','voiceVideoEnd']]){
+    a[k]=key===off;b[k]=key===on
+   }
+   params=[a,b]
+  }else if(key.startsWith('member')){
+   gateway='guildMemberUpdate'
+   if(key==='memberRoleAdd')next.roles.cache.set('301',roles.get('301'))
+   if(key==='memberRoleRemove')old.roles.cache.set('301',roles.get('301'))
+   params=[old,next]
+  }else if(key==='guildUpdate')params=[{...guild,name:'Old server'},guild]
+  else if(key==='threadMembersUpdate')params=[[],[],ch]
+  else if(key==='messageDeleteBulk')params=[{first:()=>obj,size:3},ch]
+  else if(key==='channelPinsUpdate')params=[ch,new Date()]
+  else if(key.endsWith('Update'))params=[old,next]
+  else if(key.startsWith('guildScheduledEventUser'))params=[obj,m.user]
+  if(!handlers.has(gateway))notice('No listener is registered for this event.')
+  await emit(gateway,...params)
+
  }
  dialog.addEventListener('close',()=>adapter.closed=true,{once:true})
  choose()

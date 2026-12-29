@@ -83,3 +83,14 @@ dialog:has(.pvGuild)::backdrop{background:#050509ce;backdrop-filter:blur(5px)}
 .pvGuild #pvMessage{width:100%;margin-top:7px}
 .pvGuild #pvMessage[hidden],.pvPick button[hidden]{display:none!important}
 @media(max-width:760px){.pvGuild #pvChannels{height:44px;align-items:center;overflow-x:auto;overflow-y:hidden}}
+.pvGuild .pvRights{margin:10px 0;color:#ddd;font-size:12px}
+.pvGuild .pvRights label{display:flex;align-items:center;font-size:12px;gap:5px;margin:5px 0;color:inherit}
+.pvGuild .pvRights input{appearance:auto}
+.pvGuild .pvV2{padding:12px;background:#27292d;border-left:4px solid;border-radius:5px;margin:6px 0}
+.pvV2 strong{font-size:18px;color:white}
+.pvV2 hr{border:0;border-top:1px solid #484951}
+.pvGuild .pvV2 button{color:white;margin:4px;background:#5865f2}
+.pvGuild .pvV2 .tone2{background:#51545c}
+.pvGuild .pvV2 .tone3{background:#248046}
+.pvGuild .pvV2 .tone4{background:#b82b36}
+.pvGuild .pvV2 select{display:block;width:100%;margin-top:6px}

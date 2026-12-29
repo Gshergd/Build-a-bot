@@ -172,11 +172,12 @@ function validate(){
  for(const c of project.machines||[]){
  if(!/^[a-z0-9_-]{1,32}$/.test(c.name)||names.has(c.name)||c.description.length>100)return 'Check command name or description: '+c.name
  names.add(c.name)
- if(!c.admin&&c.tracks[0].commandScope==='Global')return 'Enable Admin only for global command outputs.'
+ if(!c.admin&&!c.permissions?.includes('ManageGuild')&&c.tracks[0].commandScope==='Global')return 'Enable Admin only for global command outputs.'
  const fields=new Set()
  for(const t of c.tracks)for(const s of t.states)for(const a of s.actions){
  if(a.disabled)continue
- if(!c.admin&&(!['Say','Get field','Set variable','Compare','Wait','Increment','Random number'].includes(a.type)||a.scope==='Global'))return 'Enable Admin only for /'+c.name+' or use only local fields and replies.'
+ const problem=actionProblem(c,a,t===c.tracks[0])
+ if(problem)return '/'+c.name+' · '+problem
  if(a.type==='Get field'){
  if(!/^[a-z0-9_-]{1,32}$/.test(a.field)||fields.has(a.field)||a.description.length>100||fields.size>=25)return 'Check field names and descriptions on /'+c.name
  fields.add(a.field)}
@@ -315,7 +316,7 @@ async function start(){
  const link=document.createElement('button');link.className='outline gitlink';link.textContent='GitHub';link.onclick=gitForm;($('#previewBot')||$('#export')).before(link)
  if(params.has('github')){
   history.replaceState(null,'',location.pathname)
-  gitForm(params.get('github')==='failed')
+  gitForm(params.get('github'))
   return
  }
  if(!result.db&&localStorage.getItem('secretary-v1'))modal('Local projects found','<p>Import the previous drafts from this browser into your Discord account? Only do this if they are yours.</p><button class="primary" onclick="importDrafts()">Import drafts</button>')
@@ -350,7 +351,22 @@ async function gitForm(retry=false){
   if(!data.configured){panel.textContent='GitHub sign-in needs one-time setup by the site owner. ZIP export and manual connections are available.';return}
   if(!data.connected){
    panel.innerHTML='<p>Sign in on GitHub and select the repositories Studio can access.</p><button class="primary wide">Connect GitHub</button>'
-   if(retry===true)notice.textContent='Authorization was cancelled or expired. Try again.'
+   const issues={
+    denied:'GitHub access was declined.',
+    expired:'This sign-in attempt was used, expired or started in another Discord session. Start a new connection here.',
+    missing_state:'GitHub returned without the sign-in state. Use the callback URL for authorization, not as the app setup URL.',
+    missing_code:'No authorization code was returned. Check the GitHub App callback URL.',
+    incorrect_client_credentials:'GitHub rejected the client ID or secret. Check GH_CLIENT_ID and GH_CLIENT_SECRET from the same GitHub App in Cloudflare Production.',
+    redirect_uri_mismatch:'Set the GitHub App callback URL to https://buildabot.thesecretary.xyz/api/github/callback',
+    bad_verification_code:'GitHub rejected the code or verifier. Start a new connection in this tab.',
+    bad_verification_code_verifier:'GitHub could not verify this login. Start a fresh connection.',
+    unverified_user_email:'Verify your GitHub account email before connecting.',
+    exchange:'GitHub did not issue an access token. Check the GitHub App credentials and callback URL.',
+    service:'The token exchange or session save failed. Check Cloudflare Worker logs and the DB binding.',
+    connected:'Your GitHub session is no longer available. Reconnect to refresh it.'
+   }
+   if(typeof retry==='string')notice.textContent=Object.hasOwn(issues,retry)?issues[retry]:'GitHub connection failed. Start a new connection.'
+
    panel.querySelector('button').onclick=async()=>{
     save();await saving
     if(failed||dirty)return notice.textContent='Save your edits before leaving Studio.'

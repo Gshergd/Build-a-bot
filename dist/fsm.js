@@ -10,7 +10,7 @@ const actions={
 const action=(type,props)=>({type,...actions[type],...props}),uid=()=>crypto.randomUUID()
 function state(name,x,y,items=[]){return {id:uid(),name,x,y,actions:items,ports:[]}}
 function track(name,sub=false){
- const a=state(sub?'Event':'Home',45,65,sub?[action('Get lookout',{lookout:watchNames()[0]||''})]:[])
+ const a=state(sub?'Event':'Home',45,65,sub?[blankAction('Get lookout')]:[])
 
  return {name,states:[a],...(sub?{}:{commandVariable:'on command given'})}
 }
@@ -33,7 +33,10 @@ function welcomeExample(){
  alter(()=>{
  const a=track('Command'),b=track('Greet member',true)
  for(const t of [a,b])t.states.push(state('State 2',265,65))
- a.states[0].actions=[action('Get field')]
+ a.states[0].ports=[{key:'on command given',target:a.states[1].id}]
+ b.states[0].ports=[{key:'finished',target:b.states[1].id}]
+ a.states[1].name='Confirm and listen';b.states[1].name='Send welcome'
+ a.states[0].actions=[action('Get field',{channelType:'Text'})]
  a.states[1].actions=[action('Say',{message:'Welcome setup completed in {Welcome channel}!'}),action('Set lookout')]
  b.states[0].actions[0].lookout='someone joins'
  b.states[1].actions=[action('Send embed',{channel:'{Welcome channel}',message:'Welcome {user}! You are member #{count}.',thumbnail:'{avatar}',timestamp:true})]
@@ -130,25 +133,27 @@ function selectOnly(i){
 }
 const fieldNames={commandVariable:'On command',variable:'Store in',userId:'User ID',url:'Link URL',kind:'Field type',field:'Field name',max:'Maximum',left:'First value',right:'Second value',lookout:'Lookout',username:'Username',operator:'Condition'}
 function inputFSM(obj,k,label,options){
- const v=obj[k],index=bindings.push([obj,k,options])-1
+ const v=obj[k]??(obj.type==='Get lookout'?'':actions[obj.type]?.[k]??''),index=bindings.push([obj,k,options])-1
  const title=fieldNames[k]||label||k
  const attr=' onchange="changeFSM('+index+',this)"'
  let control
- if(k==='commandVariable'||k==='variable'||k==='lookout'||obj.type==='Get lookout'){
+ if(targetKeys.has(k)&&obj.type!=='Get lookout'){
+  control='<button class="variableChoice" onclick="targetPicker(event,'+index+')">'+I('braces')+'<span>'+esc(v||'Select '+k+'…')+'</span>'+I('chevron-down')+'</button>'
+ }else if(k==='commandVariable'||k==='variable'||k==='lookout'||obj.type==='Get lookout'){
   const def=definitions().find(d=>d.name===v)
   const scope=k==='lookout'?'Lookout':def?.scope||obj.scope||obj.commandScope||obj.outputs?.[k]||'Local'
   const type=def?.kind||(k==='commandVariable'?'Boolean':obj.kind)
   const hint=(v?v+' · ':'')+scope+(type?' · '+type:'')
-  control='<button class="variableChoice '+(scope==='Global'?'globalVar':'')+'" title="'+esc(hint)+'" aria-haspopup="menu" onclick="pickVariable(event,'+index+')">'+I(scope==='Global'?'layers':'braces')+'<span>'+esc(v||'Choose variable…')+'</span><small>'+esc(scope)+'</small>'+I('chevron-down')+'</button>'
+  control='<button class="variableChoice '+(scope==='Global'?'globalVar':'')+'" title="'+esc(hint)+'" aria-haspopup="menu" onclick="pickVariable(event,'+index+')">'+I(scope==='Global'?'layers':'braces')+'<span>'+esc(v||'None')+'</span><small>'+esc(scope)+'</small>'+I('chevron-down')+'</button>'
  }else if(options){
-  control='<button class="optionChoice" aria-haspopup="menu" onclick="pickOption(event,'+index+')"><span>'+esc(options.find(([id])=>id===v)?.[1]||v)+'</span>'+I('chevron-down')+'</button>'
+  control='<button class="optionChoice" aria-haspopup="menu" onclick="pickOption(event,'+index+')"><span>'+esc(options.find(([id])=>id===v)?.[1]||v||'None')+'</span>'+I('chevron-down')+'</button>'
  }else if(typeof v==='boolean')control='<input type="checkbox" '+(v?'checked':'')+attr+'>'
- else if(k==='message')control='<textarea rows="3"'+attr+'>'+esc(v)+'</textarea>'
+ else if(['message','fields','buttons','options','choices'].includes(k))control='<textarea rows="3"'+attr+'>'+esc(v)+'</textarea>'
  else control='<input type="'+(k==='color'?'color':'text')+'" value="'+esc(v)+'"'+attr+'>'
  return '<label class="parameter"><span>'+esc(title)+'</span>'+control+'</label>'
 }
 function pickOption(e,index){
- const [obj,k,options]=bindings[index],rect=e.currentTarget.getBoundingClientRect()
+ const [obj,k,options]=bindings[index];if(k==='event')return eventPicker(e,index);const rect=e.currentTarget.getBoundingClientRect()
  openStudioMenu(rect.left,rect.bottom+2,options.map(([id,label])=>[label,()=>changeFSM(index,{value:id,tagName:'SELECT'}),false,obj[k]===id?'check':'blank']))
 }
 let bindings=[]
@@ -214,10 +219,10 @@ function statePanel(s,t){
 }
 function inspector(s){
  bindings=[]
- const choices={kind:['Channel','Role','User','String','Integer','Number','Boolean'],operator:['equals','differs','contains','greater','less']}
+ const choices={channelType:['Any','Text','Voice','Category','Forum','Announcement','Stage'],permission:accessFlags,operation:['Add','Subtract','Multiply','Divide','Remainder'],format:['Uppercase','Lowercase','Trim','Length'],kind:['Channel','Role','User','String','Integer','Number','Boolean'],operator:['equals','differs','contains','greater','less']}
  const t=branch()
  if(!ti)t.commandVariable??='on command given'
- const entry=!si&&!ti?'<section class="inspectBlock"><h4>Command</h4><details class="act" open><summary>Create command</summary>'+inputFSM(command(),'name','Command')+inputFSM(command(),'description')+inputFSM(command(),'admin','Admin only')+inputFSM(command(),'private','Private reply')+inputFSM(t,'commandVariable','On command given → variable')+'</details></section>':''
+ const entry=!si&&!ti?'<section class="inspectBlock"><h4>Command</h4><details class="act" ontoggle="rememberFold(this)" '+(command().collapsed?'':'open')+'><summary>Create command</summary>'+inputFSM(command(),'name','Command')+inputFSM(command(),'description')+inputFSM(command(),'admin','Admin only')+inputFSM(command(),'private','Ephemeral reply')+permissionPanel(command())+inputFSM(t,'commandVariable','On command given → variable')+'</details></section>':''
  const actions=s.actions.map((a,i)=>actionRow(a,i,choices)).join('')
  return inspectTabs()+'<div role="tabpanel" id="panel-actions" aria-labelledby="tab-actions" '+(inspectorPage==='actions'?'':'hidden')+'>'+entry+
  '<section class="inspectBlock"><div class="inspectHead"><h4>Actions</h4><small>'+s.actions.length+'</small></div>'+(actions||'<small>No actions yet.</small>')+'</section>'+
@@ -227,11 +232,18 @@ function inspector(s){
 
 function addAction(){
  const names=Object.keys(actions).filter(n=>(n!=='Get lookout'||ti&&!si&&!selected().actions.some(a=>a.type===n))&&(n!=='Get field'||!si&&!ti)&&(!ti||n!=='Say'))
- modal('Action Browser','<input placeholder="Search actions" oninput="filterAct(this.value)"><div id="actionList">'+names.map(n=>'<button class="wide outline" title="'+esc(actionHints[n])+'" onclick="addNamed(this.textContent)">'+n+'</button>').join('')+'</div>')
+ modal('Action Browser','<input placeholder="Search actions" oninput="filterAct(this.value)"><div id="actionList">'+renderActionList(names)+'</div>')
 }
 function filterAct(q){document.querySelectorAll('#actionList button').forEach(b=>b.style.display=b.textContent.toLowerCase().includes(q.toLowerCase())?'':'none')}
 let expandedAction
-function addNamed(n){dialog.close();expandedAction=action(n);alter(()=>selected().actions[n==='Get lookout'?'unshift':'push'](expandedAction))}
+function addNamed(n){dialog.close();expandedAction=blankAction(n)
+ if(n==='Get field'){
+  const used=selected().actions.filter(a=>a.type===n).map(a=>a.field)
+  let name='input',j=2;while(used.includes(name))name='input'+j++
+  Object.assign(expandedAction,{field:name,kind:'String',variable:'',scope:'Local'})
+ }
+
+ alter(()=>selected().actions[n==='Get lookout'?'unshift':'push'](expandedAction))}
 function toggleAction(i,el){
  checkpoint();selected().actions[i].disabled=!el.checked;save();checkGraph()
 }
@@ -340,6 +352,8 @@ function availableVars(defined=false,placeholders=false){
   }))vars.set(key,description)
  }
  if(!branch())return vars
+ if(!defined)vars.set('lastMessageId','Message ID from the last send or reply in this run.')
+ if(ti){const gate=branch().states[0].actions[0];for(const k of eventKeys(allActions().find(a=>a.type==='Set lookout'&&a.lookout===gate?.lookout)?.event))vars.set(k,'Lookout · '+k)}
  for(const def of definitions())vars.set(def.name,def.scope+' · '+def.kind)
  if(!ti&&(!si||placeholders))vars.set(branch().commandVariable||'on command given','Local · command received')
  for(const a of allActions())if(!a.disabled&&a.scope==='Global'&&a.variable)vars.set(a.variable,'Global · '+a.type)
@@ -347,7 +361,7 @@ function availableVars(defined=false,placeholders=false){
   if(a.disabled)continue
   if(a.variable&&a.scope!=='Global')vars.set(a.variable,'Local · '+a.type)
   if(a.type==='Get lookout')for(const [key,value] of Object.entries(a)){
-   if(!['type','lookout','disabled','outputs'].includes(key)&&typeof value==='string'&&value&&!vars.has(value))vars.set(value,'Lookout · '+key)
+   if(!['type','lookout','disabled','outputs','collapsed'].includes(key)&&typeof value==='string'&&value&&!vars.has(value))vars.set(value,'Lookout · '+key)
   }
  }
  return vars
@@ -429,9 +443,10 @@ function actionRow(a,i,choices){
   'Get lookout':{user:'Event outputs'},
   'Create role':{variable:'Output'},'Create channel':{variable:'Output'}
  }
- const body=Object.keys(a).filter(k=>!['type','disabled','scope','outputs'].includes(k)).map(k=>
-  (sections[a.type]?.[k]?'<h5>'+sections[a.type][k]+'</h5>':'')+inputFSM(a,k,k,k==='event'?Object.entries(watches):choices[k]?.map(n=>[n,n]))).join('')
- return '<details class="act" data-action="'+i+'" '+(a===expandedAction?'open':'')+'>'+header.replace('<summary ','<summary draggable="'+!fixed+'" ')+body+'</details>'
+ const notes={buttons:'Each line: Label | ID | Primary, Secondary, Success or Danger',fields:'Each line: Name | Value | inline',options:'Each line: Label | Value',choices:'One choice per line',filterId:'Match a component ID. Empty matches all.'}
+ const body=actionFields(a).map(k=>
+  (sections[a.type]?.[k]?'<h5>'+sections[a.type][k]+'</h5>':'')+inputFSM(a,k,k,k==='event'?Object.entries(watches):choices[k]?.map(n=>[n,n]))+(k==='variable'?fieldToken(a):'')+(notes[k]?'<small class="fieldNote">'+notes[k]+'</small>':'')).join('')
+ return '<details class="act" data-action="'+i+'" ontoggle="rememberFold(this)" '+(a.collapsed?'':'open')+'>'+header.replace('<summary ','<summary draggable="'+!fixed+'" ')+body+'</details>'
 }
 function reorder(from,to){
  const list=selected().actions
@@ -480,7 +495,7 @@ function setupInspector(details){
  }
  details.ondragend=()=>{clear();source=null}
 }
-const builtins=['user','username','userId','channel','server','count','timestamp','inviter','avatar','message','role','emoji']
+const builtins=['lastMessageId','user','username','userId','channel','server','count','timestamp','inviter','avatar','message','role','emoji']
 const transitions=['finished','true','false']
 const allTracks=()=>machines().flatMap(c=>c.tracks)
 function definitions(){
@@ -598,6 +613,7 @@ function pickVariable(e,index){
  const entries=key==='lookout'?
   [...(obj.type==='Set lookout'?[['＋ New lookout',()=>newVariable('Global',assign,true)]]:[]),...watchNames().map(n=>[n,()=>alter(()=>assign(n))])]:
   [['＋ New variable',()=>newVariable('Local',assign)],...variableMenus(assign)]
+ if(key!=='commandVariable')entries.push(['None',()=>alter(()=>assign('','Local'))])
  openStudioMenu(rect.left,rect.bottom,entries.length?entries:[['Define a Set lookout action first',null,true]])
 }
 function showVariables(e){
@@ -642,11 +658,12 @@ function checkGraph(){
   }
   for(const a of s.actions){
    if(a.disabled)continue
+   if(a.type==='Set lookout'&&!a.event)errors.push('Select a Discord event.')
    if('lookout' in a&&(!a.lookout||!defined.has(a.lookout)))errors.push('Choose an active lookout.')
    if(a.type==='Get field'&&!/^[a-z0-9_-]{1,32}$/.test(a.field))errors.push('Check the field name.')
    if(a.type==='Get lookout')continue
    for(const k of ['variable','message','user','channel','role','name','seconds','max']){
-    if(k in a&&!String(a[k]).trim())errors.push(a.type+' needs '+k+'.')
+    if(k in a&&!(k==='channel'&&a.reply)&&!String(a[k]).trim())errors.push(a.type+' needs '+k+'.')
    }
    for(const [field,v] of Object.entries(a))if(typeof v==='string'&&['message','channel','role','user','left','right','title','value','image','thumbnail','name','author','footer','url'].includes(field))for(const m of v.matchAll(/\{([^{}]+)\}/g))if(!names.has(m[1]))errors.push('Unknown placeholder: '+m[0])
   }
@@ -668,7 +685,7 @@ function renderCommandTree(list){
  $('#tree').innerHTML='<h4>COMMANDS　'+list.length+'</h4><button class="primary wide" onclick="createGraph()">＋ Create</button>'+
  list.map((m,i)=>'<section class="commandGroup"><div class="cmdLine '+(i===ci?'current':'')+'"><button onclick="chooseGraph('+i+',0)" class="'+(i===ci&&!ti?'selected':'')+'">/ '+esc(m.name)+'</button><button class="newSub" aria-label="Add subfunction to /'+esc(m.name)+'" title="Add subfunction" onclick="chooseGraph('+i+',0);createGraph(true)">＋</button>'+trash(i,0,'/'+m.name)+'</div>'+
  m.tracks.slice(1).map((t,j)=>'<div class="functionBranch"><button class="'+(ci===i&&ti===j+1?'selected':'')+'" onclick="chooseGraph('+i+','+(j+1)+')">'+I('workflow')+'<span>'+esc(t.name)+'</span></button>'+trash(i,j+1,t.name)+'</div>').join('')+'</section>').join('')+
- '<hr><button onclick="welcomeExample()">✧ Welcome example</button><button onclick="fsmHelp()">Builder guide</button>'
+ '<hr><button onclick="welcomeExample()">✧ Welcome example</button><button onclick="slapExample()">✧ Slap example</button><button onclick="fsmHelp()">Builder guide</button>'
 }
 function canvasTools(t){
  group.clear()
