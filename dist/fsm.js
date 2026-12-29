@@ -53,7 +53,7 @@ function workspace(){
  $('#board').style.zoom=scaleFSM
  $('#details').innerHTML=s?inspector(s):'<h4>INSPECTOR</h4><p>Select a state to edit its actions, variables and transitions.</p>'
  document.querySelectorAll('.node').forEach(n=>n.onpointerdown=e=>dragState(e,n))
- if(c){drawLinks();refreshPreview()}
+ if(c){drawLinks();refreshPreview();checkGraph()}
 }
 function zoomFSM(n){scaleFSM=Math.max(.5,Math.min(1.6,scaleFSM+n*.1));workspace()}
 
@@ -63,25 +63,29 @@ function nodeHTML(v,i){
  return '<div data-node="'+i+'" class="node '+(si===i?'chosen':'')+'" style="left:'+v.x+'px;top:'+v.y+'px">'+(!i?'<span class="startTag">START</span>':'')+'<strong title="'+v.actions.length+' actions">'+esc(v.name)+'</strong>'+v.ports.map((p,k)=>'<button class="port" title="Choose destination" onclick="wire('+i+','+k+')">'+esc(p.key)+' <b>●</b></button>').join('')+'</div>'
 }
 function wire(i,k){
+ previewRow=document.querySelectorAll('.node')[i].querySelectorAll('.port')[k]
  wiring=branch().states[i].ports[k]
  $('#board').classList.add('wiring')
  toast('Click a destination state or press Escape')
 }
-function cancelWire(){wiring=null;$('#board').classList.remove('wiring')}
+function cancelWire(){
+ stopDrag?.();previewRow=null
+ document.querySelector('.wireTarget')?.classList.remove('wireTarget')
+ $('#liveWire')?.remove()
+ wiring=null;$('#board').classList.remove('wiring')}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')cancelWire()})
 function setStart(){
  alter(()=>{
  const list=branch().states
- const [gate]=list[0].actions.splice(0,1)
+ const gate=list[0].actions[0]?.type==='Get lookout'?list[0].actions.shift():null
  const [first]=list.splice(si,1)
- first.actions.unshift(gate);list.unshift(first);si=0
+ if(gate)first.actions.unshift(gate);list.unshift(first);si=0
  })
 }
 function portEditor(s){
  const t=branch()
  return (ti&&si?'<button class="outline wide" onclick="setStart()">Make start · move lookout here</button>':'')+
- '<h4>TRANSITIONS</h4>'+s.ports.map((p,k)=>'<div class="route">'+inputFSM(p,'target',p.key,[['','Unlinked'],...t.states.filter(v=>v!==s).map(v=>[v.id,v.name])])+'<button aria-label="Remove transition" onclick="alter(()=>selected().ports.splice('+k+',1))">×</button></div>').join('')+
- (s.ports.length?'':'<small>Right-click a state to add variables.</small>')
+ s.ports.map((p,k)=>'<div class="route">'+inputFSM(p,'target',p.key,[['','Unlinked'],...t.states.filter(v=>v!==s).map(v=>[v.id,v.name])])+'<button aria-label="Remove transition" onclick="alter(()=>selected().ports.splice('+k+',1))">×</button></div>').join('')
 }
 function drawLinks(){
  const svg=$('#links');if(!svg)return
@@ -105,35 +109,33 @@ function dragState(e,n){
 }
 function addNode(){insertState([selected().x+195,selected().y])}
 function removeNode(){if(!confirm('Remove this '+(si?'state':ti?'subfunction':'command and its subfunctions')+'?'))return
- alter(()=>{if(si){const [old]=branch().states.splice(si,1);for(const s of branch().states)for(const p of s.ports)if(p.target===old.id)p.target='';si=0}
- else if(ti){command().tracks.splice(ti,1);ti=0}else{machines().splice(ci,1);ci=0}})}
+ alter(()=>{if(si){const [old]=branch().states.splice(si,1);for(const s of branch().states)for(const p of s.ports||[])if(p.target===old.id)p.target='';si=0}
+ else if(ti){command().tracks.splice(ti,1);ti=0}else{
+ const [deleted]=machines().splice(ci,1);ci=0
+ const shared=deleted.tracks.flatMap(t=>(t.variables||[]).filter(d=>d.scope==='Global'))
+ if(command()&&shared.length)(branch().variables??=[]).push(...shared)
+}})}
 function selectOnly(i){
  si=i
  document.querySelectorAll('#board .node').forEach((el,k)=>el.classList.toggle('chosen',k===i))
- $('#details').innerHTML=inspector(selected());refreshPreview()
+ $('#details').innerHTML=inspector(selected());refreshPreview();checkGraph()
 }
 function inputFSM(obj,k,label,options){
  const v=obj[k],index=bindings.push([obj,k])-1
+ if(k==='commandVariable'||k==='variable'||k==='lookout'||(obj.type==='Get lookout'&&k!=='type')){
+  const def=definitions().find(d=>d.name===v)
+  const hint=def?def.scope+' · '+def.kind:k==='lookout'?'Lookout':obj.scope||obj.commandScope||obj.outputs?.[k]||'Local'
+  return '<label>'+esc(label||k)+' <small>'+esc(hint)+'</small><button class="variableChoice" aria-haspopup="menu" onclick="pickVariable(event,'+index+')">'+esc(v||'Choose variable…')+'</button></label>'
+ }
  const attr=' onchange="changeFSM('+index+',this)"'
  return '<label>'+esc(label||k)+(options?'<select'+attr+'>'+options.map(([id,l])=>'<option value="'+esc(id)+'" '+(v===id?'selected':'')+'>'+esc(l)+'</option>').join('')+'</select>':typeof v==='boolean'?'<input type="checkbox" '+(v?'checked':'')+attr+'>':k==='message'?'<textarea'+attr+' oninput="previewDraft('+index+',this.value)">'+esc(v)+'</textarea>':'<input type="'+(k==='color'?'color':'text')+'" value="'+esc(v)+'"'+attr+'>')+'</label>'
 }
 let bindings=[]
 function changeFSM(i,el){
- const [o,k]=bindings[i]
- if(k==='commandVariable'){
-  const key=el.value.trim()
-  if(!key||key.length>100||/[{}]/.test(key)||availableVars().has(key)&&key!==o[k]){
-   el.value=o[k];return toast('Choose a unique variable name without braces.')
-  }
-  checkpoint()
-  for(const p of o.states[0].ports)if(p.key===o[k])p.key=key
-  o[k]=key;delete o.locals;save()
-  document.querySelectorAll('#board .node:first-of-type .port').forEach((b,j)=>b.firstChild.textContent=o.states[0].ports[j].key+' ')
-  return
- }
+ const [o,k]=bindings[i];if(o.type)expandedAction=o
  checkpoint();o[k]=el.type==='checkbox'?el.checked:el.value;save()
  if(el.tagName==='SELECT'||el.type==='checkbox')workspace()
- else{refreshPreview();if(k==='name')document.querySelector('.node.chosen strong').textContent=selected().name}
+ else{refreshPreview();checkGraph();if(k==='name'&&o===selected())document.querySelector('.node.chosen strong').textContent=selected().name}
 }
 function previewDraft(i,value){const [obj,k]=bindings[i],old=obj[k];obj[k]=value;refreshPreview();obj[k]=old}
 function inspector(s){
@@ -143,22 +145,22 @@ function inspector(s){
  if(!ti)t.commandVariable??='on command given'
  return '<div class="line"><h4>STATE</h4><button onclick="removeNode()">'+I('trash-2')+'</button></div>'+inputFSM(s,'name','State')+
  (!si?(ti?inputFSM(t,'name','Function'):'<details class="act" open><summary>Create command</summary>'+inputFSM(command(),'name','Command')+inputFSM(command(),'description')+inputFSM(command(),'admin','Admin only')+inputFSM(command(),'private','Private reply')+inputFSM(t,'commandVariable','On command given → variable')+'</details>'):'')+
- s.actions.map((a,i)=>'<details class="act" '+(a===expandedAction?'open':'')+'><summary><input aria-label="Enable '+esc(a.type)+'" type="checkbox" '+(a.disabled?'':'checked')+' onchange="toggleAction('+i+',this)">'+esc(a.type)+'</summary>'+Object.keys(a).filter(k=>k!=='type'&&k!=='disabled').map(k=>inputFSM(a,k,a.type==='Get lookout'&&k!=='lookout'?k+' → variable':k,k==='event'?Object.entries(watches):k==='lookout'&&a.type!=='Set lookout'?[['','Choose lookout'],...watchNames().map(n=>[n,n])]:choices[k]?.map(n=>[n,n]))).join('')+(a.type==='Get lookout'?'':'<div class="line"><button onclick="moveAction('+i+',-1)">↑</button><button onclick="moveAction('+i+',1)">↓</button><button onclick="alter(()=>selected().actions.splice('+i+',1))">Remove</button></div>')+'</details>').join('')+
+ s.actions.map((a,i)=>actionRow(a,i,choices)).join('')+
  '<button class="wide outline" onclick="openActions()">＋ Action Browser</button>'+portEditor(s)+'<div id="out"></div>'
 }
-function moveAction(i,d){let a=selected().actions;if(i+d<(ti&&si===0?1:0)||i+d>=a.length)return;alter(()=>a.splice(i+d,0,a.splice(i,1)[0]))}
+
 function addAction(){
- const names=Object.keys(actions).filter(n=>n!=='Get lookout'&&(n!=='Get field'||!si&&!ti)&&(!ti||n!=='Say'))
- modal('Action Browser','<input placeholder="Search actions" oninput="filterAct(this.value)"><div id="actionList">'+names.map(n=>'<button class="wide outline" onclick="addNamed(this.textContent)">'+n+'</button>').join('')+'</div>')
+ const names=Object.keys(actions).filter(n=>(n!=='Get lookout'||ti&&!si&&!selected().actions.some(a=>a.type===n))&&(n!=='Get field'||!si&&!ti)&&(!ti||n!=='Say'))
+ modal('Action Browser','<input placeholder="Search actions" oninput="filterAct(this.value)"><div id="actionList">'+names.map(n=>'<button class="wide outline" title="'+esc(actionHints[n])+'" onclick="addNamed(this.textContent)">'+n+'</button>').join('')+'</div>')
 }
 function filterAct(q){document.querySelectorAll('#actionList button').forEach(b=>b.style.display=b.textContent.toLowerCase().includes(q.toLowerCase())?'':'none')}
 let expandedAction
-function addNamed(n){dialog.close();expandedAction=action(n);alter(()=>selected().actions.push(expandedAction))}
+function addNamed(n){dialog.close();expandedAction=action(n);alter(()=>selected().actions[n==='Get lookout'?'unshift':'push'](expandedAction))}
 function toggleAction(i,el){
- checkpoint();selected().actions[i].disabled=!el.checked;save();refreshPreview()
+ checkpoint();selected().actions[i].disabled=!el.checked;save();refreshPreview();checkGraph()
 }
 function refreshPreview(){
- const a=selected().actions.find(x=>!x.disabled&&x.message)
+ const a=selected().actions.find(x=>!x.disabled&&x.type!=='Get lookout'&&x.message)
  $('#out').innerHTML=a?'<h4>PREVIEW</h4><div class="chat"><strong>'+esc(project.name)+'</strong> <em>APP</em><div style="border-left:3px solid '+(a.color||'#5865f2')+';padding:8px"><b>'+esc(a.title||'')+'</b><br>'+sample(a.message).replaceAll('{Welcome channel}','#welcome')+'<br><small>'+esc(a.footer||'')+'</small></div></div>':''
 }
 function fsmHelp(){modal('Command studio','<p><b>Shortcuts</b><br>Right-click state · Choose variable<br>Double-click state · Add defined variables<br>Alt-click or double-click canvas · New state<br>N · New state or first command<br>A or double-click inspector space · Actions<br>Drag a row to a state · Connect<br>Alt-drag a row to empty space · Create and connect<br>F2 · Rename state<br>Ctrl/Cmd+D · Duplicate state without links or entry actions<br>Delete · Remove non-start state<br>Ctrl/Cmd+Z · Undo<br>Esc · Cancel link<br>? · Guide</p><p>Create a command. Right-click Home and choose the command variable, create another state, then click the variable row and destination. Finished always matches. True and false use action checks. Other variables match a nonempty truthy value. Add Get field in Home to collect typed inputs. Global values persist per server. Local values last for one run.</p><p>Drag states to arrange them. Next state links them. Compare and Has role select the false exit when a test fails. Add one test per state.</p><p>Set lookout enables a named event. Add a subfunction and select its Get lookout to map event data into variables. Use {user}, {timestamp} or your own names in messages.</p><p>Use IDs or variables for targets. Edit a field and leave it to save. Admin-only is required for server changes and global writes. Use the Welcome example to try it.</p>')}
@@ -199,7 +201,8 @@ function installShortcuts(){
    e.preventDefault();insertState(boardPoint(e.clientX,e.clientY))
   }
  })
- board.addEventListener('contextmenu',showVariables)
+ $('#scroll').addEventListener('contextmenu',showVariables)
+ setupInspector(details)
  board.addEventListener('dblclick',e=>{
   const node=e.target.closest('.node')
   if(!node||e.target.closest('button'))return
@@ -214,22 +217,24 @@ function installShortcuts(){
   const row=e.target.closest('.port')
   if(!row||e.button!==0)return
   const port=branch().states[+row.parentElement.dataset.node].ports[Array.from(row.parentElement.querySelectorAll('.port')).indexOf(row)]
+  stopDrag=cleanup;previewWire(row,e)
   const finish=v=>{
-   cleanup()
+   cancelWire()
    if(Math.hypot(v.clientX-e.clientX,v.clientY-e.clientY)<6)return
-   const target=v.target.closest('.node')
+   const drop=document.elementFromPoint(v.clientX,v.clientY),target=drop?.closest('.node')
    if(target&&target!==row.parentElement)alter(()=>port.target=branch().states[+target.dataset.node].id)
-   else if(e.altKey&&v.target===board)insertState(boardPoint(v.clientX,v.clientY),port)
+   else if(e.altKey&&drop===board)insertState(boardPoint(v.clientX,v.clientY),port)
   }
   function cleanup(){
+   stopDrag=null
    document.removeEventListener('pointerup',finish)
-   document.removeEventListener('pointercancel',cleanup)
+   document.removeEventListener('pointercancel',cancelWire)
   }
   document.addEventListener('pointerup',finish)
-  document.addEventListener('pointercancel',cleanup)
+  document.addEventListener('pointercancel',cancelWire)
  })
  document.addEventListener('keydown',e=>{
-  if(dialog.open||!board.getClientRects().length||e.altKey||e.target.closest('input,textarea,select,[contenteditable]'))return
+  if(dialog.open||document.querySelector('.studioMenu:popover-open')||!board.getClientRects().length||e.altKey||e.target.closest('input,textarea,select,[contenteditable]'))return
   const key=e.key.toLowerCase(),ctrl=e.ctrlKey||e.metaKey
   let run
   if(ctrl&&key==='z'&&!e.shiftKey)run=undoFSM
@@ -259,13 +264,14 @@ function availableVars(defined=false,placeholders=false){
   }))vars.set(key,description)
  }
  if(!branch())return vars
+ for(const def of definitions())vars.set(def.name,def.scope+' · '+def.kind)
  if(!ti&&(!si||placeholders))vars.set(branch().commandVariable||'on command given','Local · command received')
  for(const a of allActions())if(!a.disabled&&a.scope==='Global'&&a.variable)vars.set(a.variable,'Global · '+a.type)
  for(const v of branch().states)for(const a of v.actions){
   if(a.disabled)continue
   if(a.variable&&a.scope!=='Global')vars.set(a.variable,'Local · '+a.type)
   if(a.type==='Get lookout')for(const [key,value] of Object.entries(a)){
-   if(!['type','lookout','disabled'].includes(key)&&value&&!vars.has(value))vars.set(value,'Lookout · '+key)
+   if(!['type','lookout','disabled','outputs'].includes(key)&&typeof value==='string'&&value&&!vars.has(value))vars.set(value,'Lookout · '+key)
   }
  }
  return vars
@@ -275,29 +281,6 @@ function addPorts(keys){
  if(!fresh.length)return toast('No more defined variables to add')
  alter(()=>s.ports.push(...fresh.map(key=>({key,target:''}))))
 }
-function showVariables(e){
- const n=e.target.closest('.node')
- if(!n)return
- e.preventDefault();cancelWire();selectOnly(+n.dataset.node)
- document.querySelector('.varMenu')?.remove()
- const menu=document.createElement('div')
- menu.className='varMenu';menu.popover='auto'
- menu.innerHTML='<b>Add transition</b><input placeholder="Find a variable" aria-label="Find a variable">'
- const search=menu.querySelector('input')
- for(const [key,hint] of availableVars()){
-  const b=document.createElement('button')
-  b.textContent=key;b.title=hint;b.disabled=selected().ports.some(p=>p.key===key)
-  b.onclick=()=>{menu.hidePopover();addPorts([key])}
-  menu.append(b)
- }
- search.oninput=()=>menu.querySelectorAll('button').forEach(b=>b.hidden=!b.textContent.toLowerCase().includes(search.value.toLowerCase()))
- search.onkeydown=v=>{if(v.key==='Enter')menu.querySelector('button:not([hidden]):enabled')?.click()}
- menu.ontoggle=v=>{if(v.newState==='closed')menu.remove()}
- document.body.append(menu);menu.showPopover()
- menu.style.left=Math.max(4,Math.min(e.clientX,innerWidth-menu.offsetWidth-8))+'px'
- menu.style.top=Math.max(4,Math.min(e.clientY,innerHeight-menu.offsetHeight-8))+'px'
- search.focus()
-}
 function showPlaceholders(){
  const items=[...availableVars(false,true)]
  modal('Placeholders','<p>Click a placeholder to copy it into your message.</p><div class="tokens">'+items.map(([key,hint])=>'<button><strong>{'+esc(key)+'}</strong>'+esc(hint)+'</button>').join('')+'</div><div class="line"><span role="status"></span><button class="primary" onclick="dialog.close()">Done</button></div>')
@@ -305,5 +288,263 @@ function showPlaceholders(){
   const token='{'+items[i][0]+'}',feedback=dialog.querySelector('[role=status]')
   try{await navigator.clipboard.writeText(token);feedback.textContent='Copied '+token}
   catch{window.getSelection().selectAllChildren(button.firstChild);feedback.textContent='Press Ctrl/Cmd+C to copy the selection'}
+ })
+}
+
+let previewRow,stopDrag
+function previewWire(row,e){
+ previewRow=row
+ const svg=$('#links')
+ if(!svg||!row.isConnected)return
+ let path=$('#liveWire')
+ if(!path){
+  svg.insertAdjacentHTML('beforeend','<path id="liveWire" stroke="#ece641" stroke-width="2" fill="none" marker-end="url(#tip)"/>')
+  path=$('#liveWire')
+ }
+ const r=row.getBoundingClientRect(),b=svg.getBoundingClientRect()
+ const d=e.clientX<r.left+r.width/2?-1:1
+ const x=((d>0?r.right:r.left)-b.left)/scaleFSM,y=(r.top+r.height/2-b.top)/scaleFSM
+ const u=(e.clientX-b.left)/scaleFSM,v=(e.clientY-b.top)/scaleFSM,h=d*Math.max(25,Math.abs(u-x)*.48)
+ path.setAttribute('d','M'+x+' '+y+' C'+(x+h)+' '+y+','+(u-h)+' '+v+','+u+' '+v)
+ const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.node')
+ document.querySelector('.wireTarget')?.classList.remove('wireTarget')
+ if(target&&target!==row.parentElement)target.classList.add('wireTarget')
+}
+document.addEventListener('pointermove',e=>{if(previewRow)previewWire(previewRow,e)})
+window.addEventListener('blur',()=>{if(previewRow)cancelWire()})
+
+const actionHints={
+ 'Get field':'Read a slash command option into a variable.',
+ 'Set lookout':'Start listening for a Discord event on this server.',
+ 'Get lookout':'Run this function when its named lookout fires.',
+ 'Disable lookout':'Stop a named lookout on this server.',
+ 'Say':'Reply to the current slash command.',
+ 'Send message':'Post text in a selected channel.',
+ 'Send embed':'Send a formatted card with text, color and images.',
+ 'Direct message':'Send a private message to a member.',
+ 'Set variable':'Store a value for later actions.',
+ 'Increment':'Add a number to the selected variable.',
+ 'Random number':'Store a random integer from 1 to the maximum.',
+ 'Compare':'Compare two values and follow a true or false transition.',
+ 'Has role':'Check whether a member has the specified role.',
+ 'Wait':'Pause execution for up to 300 seconds.',
+ 'Add role':'Give a member an editable role.',
+ 'Remove role':'Remove an editable role from a member.',
+ 'Create role':'Create a role and store its mention.',
+ 'Create channel':'Create a text channel and store its mention.',
+ 'Rename channel':'Change the selected channel name.',
+ 'Set topic':'Update the channel topic.',
+ 'Slowmode':'Set the delay between messages in seconds.',
+ 'Set nickname':'Change the member’s server nickname.',
+ 'Timeout':'Temporarily restrict a member from participating.'
+}
+function actionRow(a,i,choices){
+ const fixed=a.type==='Get lookout'
+ const control=(name,icon,fn,locked=false)=>'<button type="button" title="'+name+'" aria-label="'+name+'" '+(locked?'disabled':'')+' onclick="event.preventDefault();'+fn+'">'+icon+'</button>'
+ const header='<summary title="'+esc(actionHints[a.type]||a.type)+'">'+
+  '<input type="checkbox" aria-label="Enable '+esc(a.type)+'" '+(a.disabled?'':'checked')+' onchange="toggleAction('+i+',this)">'+
+  (fixed?'':'<span class="grip" aria-hidden="true">⠿</span>')+'<span class="actName">'+esc(a.type)+'</span>'+
+  control('Move up','↑','reorder('+i+','+(i-1)+')',fixed||!i||selected().actions[i-1]?.type==='Get lookout')+
+  control('Move down','↓','reorder('+i+','+(i+1)+')',fixed||i===selected().actions.length-1)+
+  control('Delete action',I('trash-2')||'×','alter(()=>selected().actions.splice('+i+',1))')+'</summary>'
+ const body=Object.keys(a).filter(k=>!['type','disabled','scope','outputs'].includes(k)).map(k=>
+  inputFSM(a,k,a.type==='Get lookout'&&k!=='lookout'?k+' → variable':k,k==='event'?Object.entries(watches):choices[k]?.map(n=>[n,n]))).join('')
+ return '<details class="act" data-action="'+i+'" '+(a===expandedAction?'open':'')+'>'+header.replace('<summary ','<summary draggable="'+!fixed+'" ')+body+'</details>'
+}
+function reorder(from,to){
+ const list=selected().actions
+ if(from===to||!list[from]||!list[to]||[list[from],list[to]].some(a=>a.type==='Get lookout'))return
+ alter(()=>list.splice(to,0,list.splice(from,1)[0]))
+}
+function setupInspector(details){
+ const canvas=$('.fsm .canvas'),handle=document.createElement('div')
+ handle.className='splitter';handle.tabIndex=0;handle.role='separator'
+ handle.setAttribute('aria-label','Resize inspector');handle.setAttribute('aria-orientation','vertical')
+ canvas.append(handle)
+ const resize=n=>{
+  const w=Math.max(218,Math.min(n,(canvas.parentElement.clientWidth||innerWidth)-440))
+  canvas.parentElement.style.setProperty('--inspector',w+'px')
+  handle.setAttribute('aria-valuenow',Math.round(w))
+  localStorage.setItem('studio-width',Math.round(w))
+ }
+ resize(Number(localStorage.getItem('studio-width'))||290)
+ handle.onpointerdown=e=>{
+  if(e.button!==0)return
+  e.preventDefault();handle.setPointerCapture(e.pointerId)
+  const right=details.getBoundingClientRect().right
+  handle.onpointermove=v=>resize(right-v.clientX)
+ }
+ handle.onlostpointercapture=()=>handle.onpointermove=null
+ handle.onkeydown=e=>{
+  if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();resize(details.offsetWidth+(e.key==='ArrowLeft'?16:-16))}
+ }
+ handle.ondblclick=()=>resize(290)
+ let source=null
+ const row=e=>e.target.closest('[data-action]')
+ const clear=()=>details.querySelectorAll('.insertBefore,.insertAfter').forEach(el=>el.classList.remove('insertBefore','insertAfter'))
+ details.ondragstart=e=>{
+  if(!row(e)||!e.target.matches('summary[draggable=true]'))return
+  source=+row(e).dataset.action;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(source))
+ }
+ details.ondragover=e=>{
+  if(source===null||!row(e))return
+  e.preventDefault();clear()
+  const to=+row(e).dataset.action
+  if(to!==source&&selected().actions[to].type!=='Get lookout')row(e).classList.add(to>source?'insertAfter':'insertBefore')
+ }
+ details.ondrop=e=>{
+  if(source===null||!row(e))return
+  e.preventDefault();clear();const from=source;source=null;reorder(from,+row(e).dataset.action)
+ }
+ details.ondragend=()=>{clear();source=null}
+}
+const builtins=['user','username','userId','channel','server','count','timestamp','inviter','avatar','message','role','emoji']
+const transitions=['finished','true','false']
+const allTracks=()=>machines().flatMap(c=>c.tracks)
+function definitions(){
+ return [...(branch().variables||[]).filter(d=>d.scope!=='Global'),...allTracks().flatMap(t=>(t.variables||[]).filter(d=>d.scope==='Global'))]
+}
+function groups(){
+ const local=new Set(),global=new Set()
+ const add=(name,scope)=>{if(name&&!builtins.includes(name))(scope==='Global'?global:local).add(name)}
+ for(const d of definitions())add(d.name,d.scope)
+ for(const t of allTracks()){
+  if(t.commandScope==='Global'||t===branch()&&!ti&&!si)add(t.commandVariable||'on command given',t.commandScope)
+  for(const a of t.states.flatMap(s=>s.actions)){
+   if(t===branch()||a.scope==='Global')add(a.variable,a.scope)
+   if(a.type==='Get lookout')for(const k of builtins)if(t===branch()||a.outputs?.[k]==='Global')add(a[k],a.outputs?.[k])
+  }
+ }
+ return {Local:[...local],Global:[...global],Predefined:builtins}
+}
+function openStudioMenu(x,y,entries){
+ document.querySelector('.studioMenu')?.remove()
+ const root=document.createElement('div')
+ root.className='studioMenu';root.popover='auto';root.setAttribute('role','menu')
+ function panel(items){
+  const box=document.createElement('div');box.className='menuPanel'
+  for(const [label,run,disabled] of items){
+   const b=document.createElement('button');b.textContent=label;b.disabled=!!disabled
+   const nested=Array.isArray(run)
+   if(nested)b.setAttribute('aria-haspopup','menu')
+   const reveal=()=>{
+    if(box!==root.firstChild)return
+    root.querySelector('.subPanel')?.remove()
+    if(!nested)return
+    const sub=panel(run);sub.classList.add('subPanel');root.append(sub)
+    const r=b.getBoundingClientRect()
+    sub.style.left=Math.max(2,r.right+sub.offsetWidth>innerWidth?r.left-sub.offsetWidth:r.right-1)+'px'
+    sub.style.top=Math.max(3,Math.min(r.top,innerHeight-sub.offsetHeight-4))+'px'
+   }
+   b.onmouseenter=b.onfocus=reveal
+   b.onclick=()=>{if(nested){reveal();root.querySelector('.subPanel button:enabled')?.focus()}else{root.hidePopover();run()}}
+   box.append(b)
+  }
+  return box
+ }
+ const first=panel(entries);root.append(first);document.body.append(root)
+ root.ontoggle=e=>{if(e.newState==='closed')root.remove()}
+ root.showPopover()
+ first.style.left=Math.max(3,Math.min(x,innerWidth-first.offsetWidth-4))+'px'
+ first.style.top=Math.max(3,Math.min(y,innerHeight-first.offsetHeight-4))+'px'
+}
+function newVariable(scope,done,lookout=false){
+ modal(lookout?'New lookout':'New variable','<form id="newDef"><label>Name<input required maxlength="80" id="defName" autocomplete="off"></label>'+
+ (lookout?'':'<label>Scope<select id="defScope"><option>Local</option><option>Global</option></select></label><label>Type<select id="defKind">'+['String','Number','Boolean','User','Channel','Role'].map(k=>'<option>'+k+'</option>').join('')+'</select></label>')+
+ '<p id="defError" role="alert"></p><button class="primary wide">Create</button></form>')
+ if(!lookout){$('#defScope').value=scope;$('#defKind').value=done.kind||'String'}
+ $('#defName').focus()
+ $('#newDef').onsubmit=e=>{
+  e.preventDefault()
+  const name=$('#defName').value.trim(),scope=lookout?'Global':$('#defScope').value,kind=lookout?'Lookout':$('#defKind').value
+  const reserved=[...allTracks().flatMap(t=>(t.variables||[]).filter(d=>scope==='Global').map(d=>d.name)),...builtins,...transitions,...Object.values(groups()).flat(),...watchNames(),'__proto__','prototype','constructor','on command given']
+  if(!name||/[{}]/.test(name)||reserved.includes(name))return $('#defError').textContent='Choose a unique name without braces.'
+  dialog.close()
+  alter(()=>{
+   if(!lookout){
+    const owner=scope==='Global'?command().tracks[0]:branch()
+    ;(owner.variables??=[]).push({name,scope,kind})
+   }
+   done(name,scope)
+  })
+ }
+}
+function variableMenus(assign,stateMode=false){
+ const data=groups()
+ if(stateMode)data.Predefined=[...transitions,...builtins]
+ const options=scope=>{
+  const rows=data[scope].map(name=>[name,()=>alter(()=>assign(name,scope)),stateMode&&selected().ports.some(p=>p.key===name)])
+  if(scope!=='Predefined')rows.push(['＋ New variable',()=>newVariable(scope,assign)])
+  return rows
+ }
+ return (stateMode?['Predefined','Local','Global']:['Local','Global','Predefined']).map(k=>[(k==='Local'?'User defined':k)+' variables',options(k)])
+}
+function pickVariable(e,index){
+ const [obj,key]=bindings[index],rect=e.currentTarget.getBoundingClientRect()
+ const assign=(name,scope)=>{
+  const old=obj[key];obj[key]=name;if(obj.type)expandedAction=obj
+  if(key==='variable')obj.scope=scope==='Global'?'Global':'Local'
+  else if(key==='commandVariable'){
+   obj.commandScope=scope==='Global'?'Global':'Local'
+   if(!selected().ports.some(p=>p.key===name))for(const p of selected().ports)if(p.key===old)p.key=name
+  }else if(obj.type==='Get lookout'&&key!=='lookout'){
+   obj.outputs??={};obj.outputs[key]=scope==='Global'?'Global':'Local'
+  }
+ }
+ assign.kind=key==='commandVariable'?'Boolean':obj.type==='Get field'?(obj.kind==='Integer'?'Number':obj.kind):['Increment','Random number'].includes(obj.type)?'Number':obj.type==='Create role'?'Role':obj.type==='Create channel'?'Channel':'String'
+ const entries=key==='lookout'?
+  [...(obj.type==='Set lookout'?[['＋ New lookout',()=>newVariable('Global',assign,true)]]:[]),...watchNames().map(n=>[n,()=>alter(()=>assign(n))])]:
+  [['＋ New variable',()=>newVariable('Local',assign)],...variableMenus(assign)]
+ openStudioMenu(rect.left,rect.bottom,entries.length?entries:[['Define a Set lookout action first',null,true]])
+}
+function showVariables(e){
+ e.preventDefault();cancelWire()
+ const node=e.target.closest('.node'),point=boardPoint(e.clientX,e.clientY)
+ if(!node)return openStudioMenu(e.clientX,e.clientY,[
+  ['New state',()=>insertState(point),!branch()],['New command',()=>createGraph()],['New subfunction',()=>createGraph(true),!command()],['Undo',undoFSM,!historyFSM.length]])
+ selectOnly(+node.dataset.node)
+ const assign=key=>{if(!selected().ports.some(p=>p.key===key))selected().ports.push({key,target:''})}
+ openStudioMenu(e.clientX,e.clientY,[
+  ['Delete state',removeNode,!si],['Set home state',setStart,!ti||!si],
+  ['Duplicate state',()=>insertState([selected().x+190,selected().y],null,true)],
+  ...variableMenus(assign,true)])
+}
+
+function checkGraph(){
+ const t=branch()
+ if(!t)return
+ const seen=new Set([t.states[0].id]),queue=[t.states[0]],nodes=new Map(t.states.map(s=>[s.id,s]))
+ for(const s of queue)for(const p of s.ports||[])if(nodes.has(p.target)&&!seen.has(p.target)){seen.add(p.target);queue.push(nodes.get(p.target))}
+ const names=new Set([...Object.values(groups()).flat(),...transitions,...availableVars(false,true).keys()])
+ const defined=new Set(allActions().filter(a=>!a.disabled&&a.type==='Set lookout').map(a=>a.lookout))
+ document.querySelectorAll('#board .node').forEach((el,i)=>{
+  el.querySelector('.stateIssue')?.remove()
+  const s=t.states[i],errors=[]
+  if(!s.name.trim())errors.push('Name this state.')
+  if(!seen.has(s.id))errors.push('No path from Start.')
+  if(i===0&&ti&&(s.actions[0]?.type!=='Get lookout'||s.actions[0].disabled))errors.push('Add and enable Get lookout.')
+  if(i===0&&!ti&&!/^[a-z0-9_-]{1,32}$/.test(command().name))errors.push('Check the slash command name.')
+  if(!s.ports.length&&!s.actions.some(a=>!a.disabled&&!['Get lookout','Get field'].includes(a.type)))errors.push('Add an action or connect a transition.')
+  for(const p of s.ports){
+   if(!nodes.has(p.target))errors.push(p.key+' needs a destination.')
+   if(!names.has(p.key))errors.push('Missing variable: '+p.key)
+  }
+  for(const a of s.actions){
+   if(a.disabled)continue
+   if('lookout' in a&&(!a.lookout||!defined.has(a.lookout)))errors.push('Choose an active lookout.')
+   if(a.type==='Get field'&&!/^[a-z0-9_-]{1,32}$/.test(a.field))errors.push('Check the field name.')
+   if(a.type==='Get lookout')continue
+   for(const k of ['variable','message','user','channel','role','name','seconds','max']){
+    if(k in a&&!String(a[k]).trim())errors.push(a.type+' needs '+k+'.')
+   }
+   for(const [field,v] of Object.entries(a))if(typeof v==='string'&&['message','channel','role','user','left','right','title','value','image','thumbnail','name','author','footer','url'].includes(field))for(const m of v.matchAll(/\{([^{}]+)\}/g))if(!names.has(m[1]))errors.push('Unknown placeholder: '+m[0])
+  }
+  if(!errors.length)return
+  const badge=document.createElement('button')
+  badge.className='stateIssue';badge.textContent='!';badge.title=[...new Set(errors)].join('\n')
+  badge.setAttribute('aria-label',badge.title)
+  badge.onpointerdown=e=>e.stopPropagation()
+  badge.onclick=()=>modal('Check '+esc(s.name),'<p>'+esc(badge.title).replaceAll('\n','<br>')+'</p>')
+  el.append(badge)
  })
 }

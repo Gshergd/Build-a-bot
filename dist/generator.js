@@ -3,6 +3,7 @@ function wireMachines(client,graphs){
  const disk=fs.existsSync('globals.json')?JSON.parse(fs.readFileSync('globals.json','utf8')):{}
  const persist=()=>{fs.writeFileSync('globals.tmp',JSON.stringify(disk));fs.renameSync('globals.tmp','globals.json')}
  const invites=new Map()
+ const globals=graphs.flatMap(c=>c.tracks.flatMap(t=>(t.variables||[]).filter(d=>d.scope==='Global')))
  const enabled=graphs.flatMap(c=>c.tracks.flatMap(t=>t.states.flatMap(s=>s.actions))).filter(a=>!a.disabled&&a.type==='Set lookout')
  async function inviteSnapshot(g){
   try{
@@ -32,7 +33,7 @@ function wireMachines(client,graphs){
  const fmt=v=>String(v??'').replace(/\{([^{}]+)\}/g,(m,k)=>String(vars[k]??m))
  const id=v=>fmt(v).replace(/[<#@!&>]/g,'')
  const store=(a,v)=>{vars[a.variable]=v;if(a.scope==='Global'){data.vars[a.variable]=v;persist()}}
- if(i)vars[t.commandVariable||'on command given']=true
+ if(i)store({variable:t.commandVariable||'on command given',scope:t.commandScope},true)
  let state=t.states[0],steps=0
  while(state){
  if(++steps>100)throw Error('Transition limit exceeded')
@@ -45,12 +46,26 @@ function wireMachines(client,graphs){
  case 'Get field':{
  const opt=i.options.get(a.field)
  store(a,opt?opt.channel?'<#'+opt.value+'>':opt.user?mention(opt.user):opt.role?'<@&'+opt.value+'>':opt.value:'');break}
- case 'Set variable':store(a,fmt(a.value));break
+ case 'Set variable':{
+ const def=(a.scope==='Global'?globals:t.variables||[]).find(d=>d.name===a.variable&&d.scope===a.scope)
+ let v=fmt(a.value)
+ if(def?.kind==='Number'){
+  if(!v.trim()||!Number.isFinite(Number(v)))throw Error('Expected a number for '+a.variable)
+  v=Number(v)
+ }else if(def?.kind==='Boolean'){
+  if(!/^(true|false)$/i.test(v))throw Error('Expected true or false for '+a.variable)
+  v=v.toLowerCase()==='true'
+ }else if(['User','Role','Channel'].includes(def?.kind)){
+  const ref=id(a.value)
+  if(!/^[0-9]+$/.test(ref))throw Error('Expected a Discord ID for '+a.variable)
+  v=({User:'<@',Role:'<@&',Channel:'<#'})[def.kind]+ref+'>'
+ }
+ store(a,v);break}
  case 'Increment':store(a,Number(vars[a.variable]||0)+Number(fmt(a.value)));break
  case 'Random number':store(a,Math.floor(Math.random()*Number(a.max))+1);break
  case 'Set lookout':data.watch[a.lookout]=a.event;persist();break
  case 'Disable lookout':delete data.watch[a.lookout];persist();break
- case 'Get lookout':for(const k of ['user','username','timestamp','inviter','channel','message','role','emoji','userId'])if(a[k])vars[a[k]]=vars[k]??'unknown';break
+ case 'Get lookout':{const source={...vars};for(const k of ['user','username','timestamp','inviter','channel','message','role','emoji','userId'])if(a[k])store({variable:a[k],scope:a.outputs?.[k]},source[k]??'unknown');break}
  case 'Say':if(i)await (i.replied?i.followUp(payload):i.editReply(payload));else await channel.send(payload);break
  case 'Send message':await target().send(payload);break
  case 'Send embed':{

@@ -43,6 +43,12 @@ async function main(req,env){
  const sid=get('sid'),session=sid&&await sql('SELECT uid,name FROM sessions WHERE sid=? AND expiry>?',await hash(sid),Date.now()).first()
  if(!session)return workspace?redirect('/?notice=signin&next='+(path.includes('studio')?'studio':'packages')):json({},401)
  if(workspace)return asset()
+ if(path.startsWith('/api/github/')||path==='/api/logout'){
+  await db.prepare('CREATE TABLE IF NOT EXISTS github_sessions(sid TEXT PRIMARY KEY, token TEXT NOT NULL, expiry INTEGER NOT NULL)').run()
+  const id=await hash(sid)
+  if(path!=='/api/logout')return github(req,env,url,sql,id,get)
+  if(req.method==='POST')await sql('DELETE FROM github_sessions WHERE sid=?',id).run()
+ }
  if(path==='/api/logout'&&req.method==='POST'){
   await sql('DELETE FROM sessions WHERE sid=?',await hash(sid)).run()
   const response=json({});response.headers.append('Set-Cookie',cookie('sid','',0));return response
@@ -61,3 +67,76 @@ async function main(req,env){
 }
 export default {async fetch(req,env){try{return await main(req,env)}catch{return json({error:'Service unavailable'},503)}}}
 
+async function github(req,env,url,sql,id,get){
+ const {GH_CLIENT_ID:client_id,GH_CLIENT_SECRET:client_secret,GH_APP_SLUG:slug}=env
+ const route=url.pathname.slice('/api/github/'.length),q=url.searchParams
+ const configured=!!(client_id&&client_secret&&slug&&/^[a-z0-9-]+$/i.test(slug))
+ const redirect_uri=origin+'/api/github/callback'
+ const result=ok=>redirect('/studio?github='+(ok?'connected':'failed'),cookie('ghflow','',0))
+ if(!configured)return json({configured:false})
+ const install='https://github.com/apps/'+slug+'/installations/new'
+ if(route==='connect'){
+  const verifier=random(),state=await hash(id+verifier)
+  return redirect('https://github.com/login/oauth/authorize?'+new URLSearchParams({
+   client_id,redirect_uri,state,code_challenge:await hash(verifier),code_challenge_method:'S256'
+  }),cookie('ghflow',verifier,600))
+ }
+ if(route==='callback'){
+  const verifier=get('ghflow')
+  if(!verifier||q.get('state')!==await hash(id+verifier)||!q.get('code'))return result(false)
+  const r=await fetch('https://github.com/login/oauth/access_token',{method:'POST',headers:{Accept:'application/json'},
+   body:new URLSearchParams({client_id,client_secret,redirect_uri,code:q.get('code'),code_verifier:verifier})})
+  const data=await r.json()
+  if(!r.ok||!data.access_token)return result(false)
+  await sql('DELETE FROM github_sessions WHERE expiry<=?',Date.now()).run()
+  await sql('INSERT OR REPLACE INTO github_sessions VALUES (?,?,?)',id,data.access_token,Date.now()+1000*Math.min(data.expires_in||28800,28800)).run()
+  return result(true)
+ }
+ if(route==='disconnect'&&req.method==='POST'){
+  await sql('DELETE FROM github_sessions WHERE sid=?',id).run()
+  return json({ok:true})
+ }
+ const auth=await sql('SELECT token FROM github_sessions WHERE sid=? AND expiry>?',id,Date.now()).first()
+ if(!auth)return json({configured:true,connected:false})
+ async function api(path,body,method=body?'POST':'GET'){
+  const r=await fetch('https://api.github.com'+path,{method,redirect:'error',headers:{
+   Authorization:'Bearer '+auth.token,'User-Agent':'Secretary-Studio',Accept:'application/vnd.github+json','Content-Type':'application/json'
+  },body:body?JSON.stringify(body):undefined})
+  if(!r.ok)throw Object.assign(Error(),{status:r.status})
+  return r.json()
+ }
+ try{
+  if(route==='repos'){
+   const user=await api('/user'),repos=[]
+   const {installations}=await api('/user/installations?per_page=100')
+   for(const app of installations){
+    for(let page=1;page<=10;page++){
+     const {repositories}=await api('/user/installations/'+app.id+'/repositories?per_page=100&page='+page)
+     for(const r of repositories)if(!r.archived&&r.permissions?.push!==false)repos.push({name:r.full_name,branch:r.default_branch})
+     if(repositories.length<100)break
+    }
+   }
+   return json({configured:true,connected:true,user:user.login,repos,install})
+  }
+  const data=req.method==='POST'?await req.json():{},repo=data.repo||q.get('repo')
+  if(!/^[\w-]+\/[\w.-]+$/.test(repo)||/\/\.+$/.test(repo))return json({},400)
+  const root='/repos/'+repo
+  if(route==='branches')return json({branches:(await api(root+'/branches?per_page=100')).map(b=>b.name)})
+  if(route!=='commit'||req.method!=='POST')return json({},405)
+  const {branch,files}=data
+  if(typeof branch!=='string'||!branch||branch.includes('..')||!files||!Object.keys(files).length)return json({},400)
+  const tree=[]
+  for(const [name,content] of Object.entries(files)){
+   if(!/^[\w.-]+(\/[\w.-]+)*$/.test(name)||name.split('/').some(x=>x==='..'||x==='.'||/^\.(git|env$)/i.test(x)&&!['.gitignore','.env.example'].includes(x))||typeof content!=='string')return json({error:'Invalid export file'},400)
+   tree.push({path:'secretary-bot/'+name,mode:'100644',type:'blob',content})
+  }
+  const head=await api(root+'/commits/'+encodeURIComponent(branch))
+  const snapshot=await api(root+'/git/trees',{base_tree:head.commit.tree.sha,tree})
+  const commit=await api(root+'/git/commits',{message:'Update Secretary bot',tree:snapshot.sha,parents:[head.sha]})
+  await api(root+'/git/refs/heads/'+branch.split('/').map(encodeURIComponent).join('/'),{sha:commit.sha,force:false},'PATCH')
+  return json({sha:commit.sha})
+ }catch(e){
+  if(e.status===401){await sql('DELETE FROM github_sessions WHERE sid=?',id).run();return json({configured:true,connected:false})}
+  return json({error:'GitHub could not complete this request. Check repository access, branch protection and the initial commit.'},502)
+ }
+}

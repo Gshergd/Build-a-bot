@@ -172,6 +172,7 @@ function validate(){
  for(const c of project.machines||[]){
  if(!/^[a-z0-9_-]{1,32}$/.test(c.name)||names.has(c.name)||c.description.length>100)return 'Check command name or description: '+c.name
  names.add(c.name)
+ if(!c.admin&&c.tracks[0].commandScope==='Global')return 'Enable Admin only for global command outputs.'
  const fields=new Set()
  for(const t of c.tracks)for(const s of t.states)for(const a of s.actions){
  if(a.disabled)continue
@@ -194,7 +195,7 @@ function validate(){
  if(names.size>100)return 'Discord allows at most 100 slash commands.'
  if(d.event&&!p.target.trim()||d.defaults.message&&!p.message.trim()||p.extras.some(x=>x.kind!=='dm'&&!x.target.trim()||x.kind!=='role'&&!x.message.trim()))return 'Fill in all fields in '+d.name+'.'
  }}
-$('#export').onclick=()=>{const err=validate();if(err)return toast(err);if(git)return gitForm()
+$('#export').onclick=()=>{const err=validate();if(err)return toast(err);if(git)return advancedGit()
  modal('Export bot','<label>Bot token (optional)<input autocomplete="off" type="password" id="token" placeholder="Add later in .env"></label><p>If provided, the ZIP contains your private .env file. Keep it private. Git exports always exclude this file.</p><button class="primary wide" onclick="zip()">'+I('download')+'Download ZIP</button><button class="outline wide" onclick="gitForm()">'+I('git-branch')+'Connect Git repository</button><button class="wide" onclick="help()">How to run your bot</button>')
  $('#token').value=secret}
 function zip(){
@@ -202,7 +203,7 @@ function zip(){
  const bytes=fflate.zipSync(Object.fromEntries(Object.entries(generate(project,t)).map(([k,v])=>[k,fflate.strToU8(v)])))
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));a.download=(project.name.replace(/[^\w-]/g,'-')||'bot')+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);dialog.close();secret='';toast('ZIP exported · See README.md for setup')
 }
-function gitForm(){
+function advancedGit(){
  modal('Save to Git','<select id="provider"><option>GitHub</option><option>GitLab</option></select><label>Repository<input id="repo" placeholder="owner/repository"></label><label>Branch<input id="branch" value="main"></label><label>Access token<input id="pat" type="password" autocomplete="off"></label><p>Use a dedicated initialized repository on GitHub.com (Contents read/write) or GitLab.com (project API access). Credentials stay in memory until switching bots or reloading. Commit replaces matching files under secretary-bot/ on this branch. Other files remain.</p><button class="primary wide" id="commit" onclick="commit()">Commit bot files</button><button class="wide" onclick="git=null;delete project.remote;save();document.querySelector(\'#export\').click()">Disconnect and return to ZIP</button><p id="status"></p>')
  
  const saved=git||project.remote
@@ -312,6 +313,11 @@ async function start(){
  render()
  document.querySelector('main').hidden=false
  const link=document.createElement('button');link.className='outline gitlink';link.textContent='GitHub';link.onclick=gitForm;$('#export').before(link)
+ if(params.has('github')){
+  history.replaceState(null,'',location.pathname)
+  gitForm(params.get('github')==='failed')
+  return
+ }
  if(!result.db&&localStorage.getItem('secretary-v1'))modal('Local projects found','<p>Import the previous drafts from this browser into your Discord account? Only do this if they are yours.</p><button class="primary" onclick="importDrafts()">Import drafts</button>')
  }catch{if(page!=='index')modal('Unable to load projects','<button onclick="location.reload()">Retry</button>')}
 }
@@ -328,3 +334,68 @@ async function logout(){
 }
 start()
 
+async function githubApi(route,body){
+ const res=await fetch('/api/github/'+route,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})
+ const data=await res.json()
+ if(!res.ok)throw Error(data.error||'Please sign in again.')
+ if(route!=='repos'&&data.connected===false)throw Error('Reconnect GitHub to continue.')
+ return data
+}
+async function gitForm(retry=false){
+ modal('GitHub','<div id="ghPanel">Loading repositories…</div><p id="ghNotice" role="status"></p><button class="wide" onclick="advancedGit()">Advanced · GitHub token or GitLab</button>')
+ const panel=$('#ghPanel'),notice=$('#ghNotice')
+ try{
+  const data=await githubApi('repos')
+  if(!panel.isConnected)return
+  if(!data.configured){panel.textContent='GitHub sign-in needs one-time setup by the site owner. ZIP export and manual connections are available.';return}
+  if(!data.connected){
+   panel.innerHTML='<p>Sign in on GitHub and select the repositories Studio can access.</p><button class="primary wide">Connect GitHub</button>'
+   if(retry===true)notice.textContent='Authorization was cancelled or expired. Try again.'
+   panel.querySelector('button').onclick=async()=>{
+    save();await saving
+    if(failed||dirty)return notice.textContent='Save your edits before leaving Studio.'
+    location.assign('/api/github/connect')
+   }
+   return
+  }
+  const {repos,install,user}=data
+  panel.innerHTML='<div class="line"><b>@'+esc(user)+'</b><button id="ghOff">Disconnect</button></div><p><a target="_blank" rel="noopener noreferrer" href="'+esc(install)+'">Choose repositories on GitHub ↗</a> <button onclick="gitForm()">Refresh</button></p>'
+  $('#ghOff').onclick=async()=>{
+   try{await githubApi('disconnect',{});git=null;await gitForm()}catch(e){notice.textContent=e.message}
+  }
+  if(!repos.length){notice.textContent='Install the app on a repository with an initial commit, then click Refresh.';return}
+  panel.insertAdjacentHTML('beforeend','<label>Repository<select id="ghRepo">'+repos.map(r=>'<option>'+esc(r.name)+'</option>').join('')+'</select></label><label>Branch<select id="ghBranch"></select></label><p>Commit replaces matching files in secretary-bot/ on the selected branch. Your .env stays private.</p><button id="ghSave" class="outline wide">Remember selection</button><button id="ghPush" class="primary wide">Commit bot files</button>')
+  const repo=$('#ghRepo'),branch=$('#ghBranch'),push=$('#ghPush'),remember=$('#ghSave')
+  if(repos.some(r=>r.name===project.remote?.repo))repo.value=project.remote.repo
+  const selection=()=>({provider:'GitHub',repo:repo.value,branch:branch.value})
+  repo.onchange=async()=>{
+   const current=repo.value
+   push.disabled=remember.disabled=true;branch.replaceChildren();notice.textContent='Loading branches…'
+   try{
+    const {branches}=await githubApi('branches?repo='+encodeURIComponent(current))
+    if(repo.value!==current)return
+    const preferred=project.remote?.repo===current?project.remote.branch:repos[repo.selectedIndex].branch
+    for(const name of branches)branch.add(new Option(name,name,false,name===preferred))
+    push.disabled=remember.disabled=!branches.length
+    notice.textContent=branches.length?'':'Add a README on GitHub to initialize this repository, then refresh.'
+   }catch(e){notice.textContent=e.message}
+  }
+  remember.onclick=()=>{project.remote=selection();save();dialog.close();toast('Repository selected')}
+  push.onclick=async()=>{
+   const error=validate()
+   if(error)return notice.textContent=error
+   const remote=selection(),bot=project
+   push.disabled=remember.disabled=repo.disabled=branch.disabled=true;notice.textContent='Committing…'
+   try{
+    const files=generate(bot,'')
+    delete files['.env']
+    const {sha}=await githubApi('commit',{...remote,files})
+    if(!sha)throw Error('Commit could not be verified.')
+    bot.remote=remote;save()
+    notice.innerHTML='<a target="_blank" rel="noopener noreferrer" href="https://github.com/'+esc(remote.repo)+'/commit/'+esc(sha)+'">View commit '+esc(sha.slice(0,7))+' ↗</a>'
+   }catch(e){notice.textContent=e.message}
+   finally{push.disabled=remember.disabled=repo.disabled=branch.disabled=false}
+  }
+  await repo.onchange()
+ }catch(e){panel.textContent='GitHub unavailable. Please retry.';notice.textContent=e.message}
+}

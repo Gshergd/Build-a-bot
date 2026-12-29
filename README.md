@@ -21,3 +21,14 @@ For Discord sign-in, create an application at https://discord.com/developers/app
 
 The packages/ directory contains the editable modules. Run node build.cjs after changes. The dist/ folder includes the deployable site and vendor licenses. dist/generator.js contains the Discord runtime and file generator. dist/app.js renders the interface and handles export, OAuth and Git.
 
+
+## GitHub App setup for Studio
+
+The site owner does this once. Users can then authorize through GitHub without pasting a token.
+
+1. [Register a GitHub App](https://github.com/settings/apps/new) with a unique name. Set the homepage to `https://buildabot.thesecretary.xyz/` and the **Callback URL** to `https://buildabot.thesecretary.xyz/api/github/callback`.
+2. Leave the setup URL blank, disable webhooks, and keep user token expiration enabled. Allow installation on any account for a public builder. Grant **Repository permissions → Contents → Read and write** and the required read-only metadata. No private key is required.
+3. Generate a client secret. In Cloudflare Pages → Build-a-bot → Settings → Variables and Secrets, add production values for `GH_CLIENT_ID` (client ID, not app ID), `GH_APP_SLUG` (the part after github.com/apps/), and `GH_CLIENT_SECRET` (encrypted secret). Keep the existing DB binding. Redeploy after saving. Never put the secret in Git or dist.
+4. In Studio, select GitHub → Connect GitHub. Authorize, then choose repositories on GitHub, install on selected repositories, return and click Refresh. Use a repository with an initial commit. Pick a branch and review the destination before committing. Studio updates matching files under `secretary-bot/` and excludes `.env`. A protected branch may require a separate writable branch.
+
+Studio stores the user token in the server-side D1 github_sessions table for the signed-in session. Access expires within eight hours. Expired rows are removed on a subsequent GitHub authorization. Disconnect or sign out to delete the current session's token. Manage installation permissions or revoke authorization separately on GitHub. The picker lists up to 100 installations, 1,000 repositories per installation and 100 branches per repository, subject to Cloudflare request limits. Advanced manual access and ZIP export remain available without an app.
