@@ -707,11 +707,11 @@ function toggleSelectionTool(){
  $('#scroll').classList.toggle('boxMode',selectTool)
 }
 function toggleStudio(){
- const panel=$('.fsm')
- if(document.fullscreenElement===panel)return document.exitFullscreen()
- if(panel.classList.contains('focusStudio'))return panel.dataset.pane='';panel.classList.remove('focusStudio')
- const fallback=()=>panel.classList.add('focusStudio')
- if(document.fullscreenEnabled&&panel.requestFullscreen)panel.requestFullscreen().catch(fallback)
+ const shell=$('.studioShell')
+ if(document.fullscreenElement)return document.exitFullscreen()
+ if(shell.classList.contains('focusStudio')){shell.classList.remove('focusStudio');return}
+ const fallback=()=>shell.classList.add('focusStudio')
+ if(document.fullscreenEnabled&&shell.requestFullscreen)shell.requestFullscreen().catch(fallback)
  else fallback()
 }
 function positionBoard(){
@@ -826,7 +826,7 @@ function setupCanvas(){
  }
  document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&!dialog.open){
-   panel.classList.remove('focusStudio')
+   $('.studioShell').classList.remove('focusStudio')
    if(group.size)selectOnly(si)
    if(selectTool)toggleSelectionTool()
   }

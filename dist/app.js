@@ -363,14 +363,14 @@ async function githubApi(route,body){
  return data
 }
 async function gitForm(retry=false){
- modal('GitHub','<div id="ghPanel">Loading repositories…</div><p id="ghNotice" role="status"></p><button class="wide" onclick="advancedGit()">Advanced · GitHub token or GitLab</button>')
+ modal('GitHub','<div id="ghPanel">Loading repositories…</div><p id="ghNotice" role="status"></p><button class="ghAdvanced" onclick="advancedGit()">'+I('settings-2')+' Advanced connection options '+I('chevron-right')+'</button>')
  const panel=$('#ghPanel'),notice=$('#ghNotice')
  try{
   const data=await githubApi('repos')
   if(!panel.isConnected)return
   if(!data.configured){panel.textContent='GitHub sign-in needs one-time setup by the site owner. ZIP export and manual connections are available.';return}
   if(!data.connected){
-   panel.innerHTML='<p>Sign in on GitHub and select the repositories Studio can access.</p><button class="primary wide">Connect GitHub</button>'
+   panel.innerHTML='<div class="ghConnect">'+I('git-branch')+'<h3>Connect your repository</h3><p>Choose which repositories Studio can access on GitHub. You decide when to commit.</p></div><button class="primary wide">Connect GitHub '+I('arrow-up-right')+'</button>'
    const issues={
     denied:'GitHub access was declined.',
     expired:'This sign-in attempt was used, expired or started in another Discord session. Start a new connection here.',
@@ -395,12 +395,12 @@ async function gitForm(retry=false){
    return
   }
   const {repos,install,user}=data
-  panel.innerHTML='<div class="line"><b>@'+esc(user)+'</b><button id="ghOff">Disconnect</button></div><p><a target="_blank" rel="noopener noreferrer" href="'+esc(install)+'">Choose repositories on GitHub ↗</a> <button onclick="gitForm()">Refresh</button></p>'
+  panel.innerHTML='<div class="ghAccount"><i>'+I('git-branch')+'</i><span><b>@'+esc(user)+'</b><small>Connected</small></span><button id="ghOff">Disconnect</button></div><div class="ghManage"><a target="_blank" rel="noopener noreferrer" href="'+esc(install)+'">Manage access '+I('arrow-up-right')+'</a><button title="Reload repositories" onclick="gitForm()">'+I('rotate-ccw')+' Refresh</button></div>'
   $('#ghOff').onclick=async()=>{
    try{await githubApi('disconnect',{});git=null;await gitForm()}catch(e){notice.textContent=e.message}
   }
   if(!repos.length){notice.textContent='Install the app on a repository with an initial commit, then click Refresh.';return}
-  panel.insertAdjacentHTML('beforeend','<label>Repository<select id="ghRepo">'+repos.map(r=>'<option>'+esc(r.name)+'</option>').join('')+'</select></label><label>Branch<select id="ghBranch"></select></label><p>This writes to the repository root and replaces matching files including README.md and package.json. Your .env stays private.</p><button id="ghSave" class="outline wide">Remember selection</button><button id="ghPush" class="primary wide">Commit bot files</button>')
+  panel.insertAdjacentHTML('beforeend','<div class="ghDestination"><label>Repository<select id="ghRepo">'+repos.map(r=>'<option>'+esc(r.name)+'</option>').join('')+'</select></label><label>Branch<select id="ghBranch"></select></label></div><div class="ghSummary">'+I('git-branch')+'<span>Commit message<b>V. '+esc(project.name)+'</b></span></div><p class="ghWarning">'+I('info')+'<span>Matching files at the repository root will be replaced, including README.md and package.json. Your .env stays private.</span></p><div class="ghActions"><button id="ghSave" class="outline">Remember selection</button><button id="ghPush" class="primary">'+I('arrow-up-right')+' Commit bot files</button></div>')
   const repo=$('#ghRepo'),branch=$('#ghBranch'),push=$('#ghPush'),remember=$('#ghSave')
   if(repos.some(r=>r.name===project.remote?.repo))repo.value=project.remote.repo
   const selection=()=>({provider:'GitHub',repo:repo.value,branch:branch.value})

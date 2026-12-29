@@ -5,7 +5,7 @@ async function previewBot(){
  const model=structuredClone({...project,flows:{}}),files=generate(model,'')
  const handlers=new Map(),commands=[],channels=new Map(),members=new Map(),roles=new Map()
  const bot=model.name||'Assistant',now=()=>new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})
- let seq=500,active,chosen,busy=false,admin=true,invites=0,view,person,initial=true
+ let seq=500,active,chosen,busy=false,admin=true,invites=0,view,person
  const $p=s=>view.querySelector(s)
  const has=()=>true,perms={has},cache=m=>{m.find=fn=>[...m.values()].find(fn);return m}
  const flags=Object.fromEntries(['Administrator',...accessFlags].map((k,i)=>[k,1n<<BigInt(i)]))
@@ -112,35 +112,63 @@ async function previewBot(){
  }}
  runtime(adapter);await emit('clientReady')
  function choose(){
-  modal('Preview a command','<div class="pvPick"><p>Test in a temporary server. Nothing is sent to Discord.</p><input placeholder="Search commands" aria-label="Search commands"><section></section></div>')
-  const box=dialog.querySelector('.pvPick'),list=box.querySelector('section')
-  if(!commands.length)list.textContent='Create a slash command in Studio first.'
-  for(const c of commands){
-   const btn=document.createElement('button')
-   btn.innerHTML=I('terminal')+'<span><b>/'+esc(c.name)+'</b><small>'+esc(c.description)+'</small></span>'+I('chevron-right')
-   btn.onclick=()=>{chosen=c;openGuild()}
-   list.append(btn)
+  modal('Preview command','<div class="pvPick"><div class="pvSearch">'+I('search')+'<input placeholder="Find a command" aria-label="Search commands" autocomplete="off"></div><div class="pvCaption"><span>'+esc(bot)+'</span><small></small></div><section></section><p class="pvEmpty"></p><footer>'+I('shield-check')+'Only you can see this test server.</footer></div>')
+  const box=dialog.querySelector('.pvPick'),list=box.querySelector('section'),input=box.querySelector('input')
+  let index=0,filtered=[]
+  function refresh(){
+   const text=input.value.trim().replace(/^\//,'').toLowerCase()
+   filtered=commands.filter(c=>(c.name+' '+c.description).toLowerCase().includes(text))
+   index=0;list.replaceChildren()
+   box.querySelector('.pvCaption small').textContent=filtered.length+' command'+(filtered.length===1?'':'s')
+   box.querySelector('.pvEmpty').textContent=filtered.length?'':commands.length?'No matching commands.':'Create your first command in Studio to preview it.'
+   for(const c of filtered){
+    const btn=document.createElement('button')
+    btn.innerHTML='<i>'+I('terminal')+'</i><span><b>/'+esc(c.name)+'</b><small>'+esc(c.description)+'</small></span>'+(c.restricted?I('shield-check'):'')+I('chevron-right')
+    btn.onclick=()=>{chosen=c;openGuild()}
+    list.append(btn)
+   }
+   highlight()
   }
-  box.querySelector('input').oninput=e=>{for(const b of list.children)b.hidden=!b.textContent.toLowerCase().includes(e.target.value.toLowerCase())}
-  box.querySelector('input').focus()
+  function highlight(){
+   Array.from(list.children).forEach((el,i)=>el.classList.toggle('current',index===i))
+   list.children[index]?.scrollIntoView({block:'nearest'})
+  }
+  input.oninput=refresh
+  input.onkeydown=e=>{
+   if(!filtered.length)return
+   if(e.key==='Enter')list.children[index].click()
+   if(['ArrowDown','ArrowUp'].includes(e.key)){
+    e.preventDefault();index=(index+(e.key==='ArrowDown'?1:-1)+filtered.length)%filtered.length;highlight()
+   }
+  }
+  refresh();input.focus()
  }
  function openGuild(){
   dialog.innerHTML='<div class="pvGuild"></div>';view=dialog.firstChild
   view.innerHTML=`
-   <div class="pvTop"><strong>PREVIEW</strong><span>Simulated server</span><label><input type="checkbox" id="pvAdmin" checked> Administrator</label><button id="pvReset">Reset</button><button id="pvClose" aria-label="Close preview">✕</button></div>
-   <div class="pvRail"><b>TS</b><hr><b>W</b></div>
+   <div class="pvTop"><strong>${I("play")} Preview</strong><span>${esc(bot)}</span><label><input type="checkbox" id="pvAdmin" checked> Administrator</label><button id="pvReset" title="Reset server">${I("rotate-ccw")} Reset</button><button id="pvClose" aria-label="Close preview">✕</button></div>
+   <div class="pvRail"><b>${I("bot")}</b><hr><b>W</b></div>
    <aside><h3>The Workshop <span>⌄</span></h3><div id="pvChannels"></div><footer><i class="pvAv">Y</i><b>You</b>●</footer></aside>
    <header><strong id="pvName"></strong><span id="pvTopic"></span><button id="pvMembersToggle" aria-label="Show members">${I('users')}</button></header>
    <section class="pvChat"><div id="pvLog" role="log"></div>
-    <form id="pvForm"><div class="pvComposer"><select id="pvCmd" aria-label="Slash command"></select><div id="pvFields"></div><button id="pvRun" aria-label="Run command">${I('send')}</button></div><small id="pvHint"></small></form>
+    <form id="pvForm">
+     <div id="pvChoices" role="listbox" hidden></div>
+     <div class="pvComposer">
+      <button type="button" id="pvSlash" aria-label="Browse slash commands" title="Slash commands">/</button>
+      <input id="pvCmd" role="combobox" aria-label="Message or slash command" aria-controls="pvChoices" aria-expanded="false" autocomplete="off" spellcheck="false">
+      <div id="pvFields"></div>
+      <button id="pvClear" type="button" title="Clear command" aria-label="Clear command">×</button>
+      <button id="pvRun" aria-label="Send" title="Send">${I('send')}</button>
+     </div>
+     <small id="pvHint"></small>
+    </form>
    </section>
-   <div class="pvMembers"><h4>Server events</h4><select id="pvEvent" aria-label="Server event"></select><input id="pvMessage" hidden aria-label="Event message" placeholder="Message content" value="Hello everyone!"><button id="pvTrigger">Trigger event</button><div id="pvPeople"></div></div>`
+   <div class="pvMembers"><h4>Server events</h4><select id="pvEvent" aria-label="Server event"></select><input id="pvMessage" hidden aria-label="Event message" placeholder="Message content" value="Hello everyone!"><button id="pvTrigger">${I("zap")} Trigger event</button><div id="pvPeople"></div></div>`
   $p('#pvClose').onclick=()=>dialog.close()
   $p('#pvReset').onclick=()=>{adapter.closed=true;previewBot()}
   $p('#pvAdmin').onchange=e=>admin=e.target.checked
   $p('#pvMembersToggle').onclick=()=>view.classList.toggle('flipMembers')
-  for(const c of commands)$p('#pvCmd').add(new Option('/'+c.name,c.name,false,c===chosen))
-  $p('#pvCmd').onchange=e=>{chosen=commands[e.target.selectedIndex];fields()}
+  setupComposer()
   for(const [title,items] of Object.entries(eventGroups)){
    if(title==='Components')continue
    const group=document.createElement('optgroup');group.label=title
@@ -158,9 +186,7 @@ async function previewBot(){
   if(panel.children.length>1)$p('#pvPeople').before(panel)
   $p('#pvEvent').onchange=e=>$p('#pvMessage').hidden=!e.target.value.startsWith('message')
   $p('#pvTrigger').onclick=()=>run(eventTest)
-  $p('#pvForm').onsubmit=e=>{e.preventDefault();run(invoke)}
-  if(initial){initial=false;active.posts.push({notice:'Test /'+chosen.name+' below. Choose a channel on the left to see where your bot posts.'})}
-  sidebar();messages();fields()
+  sidebar();messages();fields(true)
  }
  const avatar=(name,cls='')=>'<i class="pvAv '+cls+'">'+esc(name.slice(0,1).toUpperCase())+'</i>'
  function sidebar(){
@@ -174,7 +200,7 @@ async function previewBot(){
     const b=document.createElement('button')
     b.textContent=(dm?'@  ':'#  ')+c.name;b.title='ID '+c.id
     b.className=c===active?'here':c.unread?'unread':''
-    b.onclick=()=>{active=c;c.unread=false;sidebar();messages();$p('#pvForm').hidden=c.dm}
+    b.onclick=()=>{active=c;c.unread=false;hideChoices();sidebar();messages();$p('#pvForm').hidden=c.dm;$p('#pvCmd').placeholder='Message #'+c.name}
     list.append(b)
    }
   }
@@ -200,6 +226,7 @@ async function previewBot(){
   const log=$p('#pvLog')
   log.innerHTML='<div class="pvIntro"><b>'+(active.dm?'@':'#')+'</b><h2>Welcome to '+(active.dm?'@':'#')+esc(active.name)+'!</h2>This is the beginning of your conversation.</div>'+active.posts.map(p=>{
    if(p.notice)return '<div class="pvNotice">'+esc(p.notice)+'</div>'
+   if(p.invocation)return '<div class="pvInvocation">'+avatar('You')+'<b>You</b> used <mark>'+esc(p.content)+'</mark></div>'
    const name=p.app?bot:p.sender||'You'
    return '<article>'+avatar(name,p.app?'app':'')+'<div><b>'+esc(name)+'</b>'+(p.app?' <em>APP</em>':'')+' <time>'+esc(p.time)+'</time><div>'+format(p.content||'')+'</div>'+
     renderComponents(p)+(p.pinned?'📌 ':'')+(p.embeds||[]).map(e=>'<section class="pvEmbed" style="border-color:#'+(e.color||0).toString(16).padStart(6,'0')+'">'+media(e.thumbnail?.url)+(e.author?'<small>'+esc(e.author.name)+'</small>':'')+'<b>'+format(e.title||'')+'</b>'+format(e.description)+(e.fields||[]).map(f=>'<div><b>'+format(f.name)+'</b><br>'+format(f.value)+'</div>').join('')+media(e.image?.url)+'<small>'+esc(e.footer?.text||'')+(e.timestamp?(e.footer?.text?' · ':'')+esc(p.time):'')+'</small></section>').join('')+
@@ -208,30 +235,146 @@ async function previewBot(){
   log.scrollTop=log.scrollHeight
  }
 
- function fields(){
-  const box=$p('#pvFields');box.replaceChildren()
-  for(const f of chosen.fields){
-   const label=document.createElement('label')
-   label.textContent=f.name+(f.required?' *':'');label.title=f.description
-   const options=f.choices||{Channel:[...channels.values()].filter(c=>!c.dm&&(!f.types||f.types.includes(c.type))).map(c=>[c.id,'#'+c.name]),Role:[...roles.values()].map(r=>[r.id,'@'+r.name]),User:[...members.values()].map(m=>[m.id,'@'+m.user.username]),Boolean:[['true','True'],['false','False']]}[f.kind]
-   const el=document.createElement(options?'select':'input')
-   el.required=!!f.required;el.setAttribute('aria-label',f.name)
-   if(options){el.add(new Option('Choose '+f.kind.toLowerCase(),''));for(const [id,name] of options)el.add(new Option(name,id))}
-   else{
+ let suggestions=[],cursor=0,ownerInput,applyChoice
+ function hideChoices(){
+  $p('#pvChoices').hidden=true
+  ownerInput?.setAttribute('aria-expanded','false')
+  ownerInput?.removeAttribute('aria-activedescendant')
+  ownerInput=null;suggestions=[]
+ }
+ function offer(input,title,items,apply){
+  hideChoices()
+  const list=$p('#pvChoices')
+  suggestions=items;applyChoice=apply;cursor=0;ownerInput=input
+  input.setAttribute('aria-expanded','true')
+  list.innerHTML='<h4>'+esc(title)+'</h4>'
+  if(!items.length)list.insertAdjacentHTML('beforeend','<p>No matches</p>')
+  for(const [i,item] of items.entries()){
+   const b=document.createElement('button')
+   b.id='pvChoice'+i;b.type='button';b.role='option'
+   b.innerHTML='<i>'+esc(item.icon||'/')+'</i><span><b>'+esc(item.label)+'</b>'+(item.detail?'<small>'+esc(item.detail)+'</small>':'')+'</span>'
+   b.onmousedown=e=>e.preventDefault()
+   b.onclick=()=>apply(item)
+   list.append(b)
+  }
+  list.hidden=false;highlight()
+ }
+ function highlight(){
+  const box=$p('#pvChoices')
+  box.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-selected',i===cursor))
+  const option=box.querySelector('[aria-selected=true]')
+  if(option){
+   ownerInput.setAttribute('aria-activedescendant',option.id)
+   option.scrollIntoView({block:'nearest'})
+  }
+ }
+ function commandChoices(){
+  const input=$p('#pvCmd'),q=input.value.slice(1).trim().toLowerCase()
+  offer(input,'Commands · '+bot,commands.filter(c=>c.name.toLowerCase().includes(q)).map(c=>({label:'/'+c.name,detail:c.description,command:c})),item=>{
+   chosen=item.command;fields(true)
+  })
+ }
+ function optionList(f){
+  const items=f.choices||{
+   Channel:[...channels.values()].filter(c=>!c.dm&&(!f.types||f.types.includes(c.type))).map(c=>[c.id,'#'+c.name]),
+   Role:[...roles.values()].map(r=>[r.id,'@'+r.name]),
+   User:[...members.values()].map(m=>[m.id,'@'+m.user.username]),
+   Boolean:[['true','True'],['false','False']]
+  }[f.kind]
+  return items?.map(([value,label])=>({value,label,icon:({Channel:'#',User:'@',Role:'@'})[f.kind]||'›'}))
+ }
+ function focusNext(el){
+  const inputs=[...view.querySelectorAll('#pvFields input')]
+  const next=inputs[inputs.indexOf(el)+1]
+  if(next){next.focus();next.select()}
+  else $p('#pvRun').focus()
+ }
+ function fields(focus=false){
+  hideChoices()
+  const cmd=$p('#pvCmd'),box=$p('#pvFields')
+  box.replaceChildren()
+  cmd.value=chosen?'/'+chosen.name:''
+  cmd.placeholder='Message #'+active.name
+  cmd.classList.toggle('bound',!!chosen)
+  cmd.style.width=chosen?Math.max(6,chosen.name.length+3)+'ch':''
+  $p('#pvClear').hidden=!chosen
+  $p('#pvHint').textContent=chosen?(chosen.restricted?'Restricted · ':'')+chosen.description+' · Enter to send':'Type / for commands or send a test message'
+  for(const f of chosen?.fields||[]){
+   const label=document.createElement('label'),el=document.createElement('input')
+   label.innerHTML='<span>'+esc(f.name)+(f.required?'':'?')+'</span>';label.title=f.description
+   el.required=!!f.required;el.setAttribute('aria-label',f.name);el.autocomplete='off'
+   const options=optionList(f)
+   if(options){
+    el.placeholder='Choose '+f.kind.toLowerCase()
+    el.setAttribute('role','combobox');el.setAttribute('aria-controls','pvChoices');el.setAttribute('aria-expanded','false')
+    const show=()=>{
+     const q=el.dataset.id?'':el.value.replace(/^[@#]/,'').toLowerCase()
+     offer(el,f.name+' · '+f.description,optionList(f).filter(o=>o.label.toLowerCase().includes(q)),item=>{
+      el.value=item.label;el.dataset.id=item.value;el.setCustomValidity('');hideChoices();focusNext(el)
+     })
+    }
+    el.onfocus=()=>{el.select();show()}
+    el.onclick=show
+    el.oninput=()=>{delete el.dataset.id;el.setCustomValidity(el.value?'Select a value from the list.':'');show()}
+   }else{
     el.type=f.kind==='String'?'text':'number';el.placeholder=f.description
     if(f.kind==='Number')el.step='any'
     if(f.min!=null)el.min=f.min
     if(f.max!=null)el.max=f.max
     if(f.maxLength)el.maxLength=f.maxLength
+    el.onfocus=hideChoices
    }
    label.append(el);box.append(label)
   }
-  $p('#pvHint').textContent=(chosen.restricted?'Restricted · ':'')+chosen.description+' · Enter to run'
+  if(focus)(box.querySelector('input')||cmd).focus()
+ }
+ function setupComposer(){
+  const cmd=$p('#pvCmd'),form=$p('#pvForm')
+  cmd.onclick=()=>{if(chosen)cmd.select();if(cmd.value.startsWith('/'))commandChoices()}
+  cmd.oninput=()=>{
+   chosen=null;cmd.classList.remove('bound');cmd.style.width='';$p('#pvFields').replaceChildren()
+   $p('#pvClear').hidden=!cmd.value
+   if(cmd.value.startsWith('/'))commandChoices();else hideChoices()
+   $p('#pvHint').textContent=cmd.value.startsWith('/')?'↑ ↓ to navigate · Tab to select · Esc to close':'Enter to send a test message'
+  }
+  $p('#pvSlash').onclick=()=>{chosen=null;fields(true);cmd.value='/';cmd.oninput()}
+  $p('#pvClear').onclick=()=>{chosen=null;fields(true)}
+  form.onkeydown=e=>{
+   if(e.isComposing)return
+   if(ownerInput&&e.key==='Escape'){e.preventDefault();e.stopPropagation();hideChoices();return}
+   if(ownerInput&&suggestions.length){
+    if(['ArrowDown','ArrowUp'].includes(e.key)){
+     e.preventDefault();cursor=(cursor+(e.key==='ArrowDown'?1:-1)+suggestions.length)%suggestions.length;highlight();return
+    }
+    if(e.key==='Enter'||e.key==='Tab'&&!e.shiftKey){
+     e.preventDefault();applyChoice(suggestions[cursor]);return
+    }
+   }
+   if(e.key==='Enter'&&e.target.matches('#pvFields input')&&e.target.closest('label').nextElementSibling){
+    e.preventDefault();if(e.target.reportValidity())focusNext(e.target)
+   }
+  }
+  view.addEventListener('pointerdown',e=>{if(!e.target.closest('#pvChoices')&&e.target!==ownerInput)hideChoices()})
+  form.onfocusout=e=>{if(!form.contains(e.relatedTarget)&&!$p('#pvChoices').contains(e.relatedTarget))hideChoices()}
+  form.onsubmit=e=>{
+   e.preventDefault()
+   if(busy)return
+   if(chosen)return run(invoke)
+   const content=cmd.value.trim()
+   if(!content)return cmd.focus()
+   if(content.startsWith('/')){cmd.focus();commandChoices();return}
+   run(async()=>{
+    const ch=active
+    history(ch,{sender:person.user.username,content})
+    await emit('messageCreate',{guild,author:person.user,member:person,channel:ch,content,id:ch.posts.at(-1).id})
+    cmd.value='';$p("#pvClear").hidden=true
+   })
+  }
  }
  async function run(fn){
   if(busy)return
-  busy=true
-  const locks=view.querySelectorAll('#pvCmd,#pvTrigger,#pvRun,#pvFields input,#pvFields select')
+  hideChoices();busy=true
+  const locks=view.querySelectorAll('#pvForm button,#pvCmd,#pvTrigger,#pvFields input')
   locks.forEach(b=>b.disabled=true)
   $p('#pvHint').textContent=bot+' is thinking…'
   try{await fn()}catch(e){notice(e.message)}
@@ -239,8 +382,8 @@ async function previewBot(){
    busy=false
    if(!adapter.closed){
     locks.forEach(b=>b.disabled=false)
-    const vals=[...view.querySelectorAll('#pvFields input,#pvFields select')].map(el=>el.value)
-    fields();view.querySelectorAll('#pvFields input,#pvFields select').forEach((el,i)=>el.value=vals[i])
+    if(fn===invoke){chosen=null;fields(true)}
+    else $p('#pvHint').textContent=chosen?chosen.description+' · Enter to send':'Type / for commands or send a test message'
     sidebar();messages()
    }
   }
@@ -248,11 +391,11 @@ async function previewBot(){
  async function invoke(){
   const ch=active,args=new Map(),parts=['/'+chosen.name]
   chosen.fields.forEach((f,i)=>{
-   const input=$p('#pvFields').children[i].lastElementChild,v=input.value
+   const input=$p('#pvFields').children[i].lastElementChild,v=input.dataset.id??input.value
    if(!v)return
    const value=f.kind==='Boolean'?v==='true':['Integer','Number'].includes(f.kind)?Number(v):v
    args.set(f.name,{value,channel:f.kind==='Channel'?channels.get(v):null,user:f.kind==='User'?members.get(v)?.user:null,role:f.kind==='Role'?roles.get(v):null})
-   parts.push(f.name+': '+(input.selectedOptions?.[0]?.text||v))
+   parts.push(f.name+': '+(input.value))
   })
   const value=k=>args.get(k)?.value??null
   const interaction={guild,guildId:guild.id,channel:ch,user:person.user,member:person,commandName:chosen.name,createdTimestamp:Date.now(),
@@ -261,7 +404,7 @@ async function previewBot(){
    async deferReply(o){this.deferred=true;this.hidden=o.flags===64},
    async reply(p){this.replied=true;return send(ch,p,this.hidden||p.flags===64)},
    async editReply(p){return this.reply(p)},async followUp(p){return this.reply(p)}}
-  history(ch,{content:parts.join(' ')})
+  history(ch,{invocation:true,content:parts.join(' ')})
   await emit('interactionCreate',interaction)
  }
  async function eventTest(){

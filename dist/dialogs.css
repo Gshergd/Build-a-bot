@@ -1,0 +1,90 @@
+.studioShell.focusStudio{position:fixed;inset:0;z-index:1000;background:#101114}
+dialog:has(#ghPanel,.pvPick,#pat){width:min(490px,94vw);padding:0;background:#18191d;border:1px solid #393b44;border-radius:14px;color:#f4f5f7;box-shadow:0 22px 72px #000a;max-height:90dvh;overflow:auto}
+dialog:has(#ghPanel,.pvPick,#pat)::backdrop{background:#050609bf;backdrop-filter:blur(6px)}
+dialog:has(#ghPanel,.pvPick,#pat)>.line:first-child{margin:0;padding:14px 19px;display:flex;align-items:center;justify-content:space-between;background:#141519;border-bottom:1px solid #313239}
+dialog:has(#ghPanel,.pvPick,#pat) h2{font:650 17px Inter,sans-serif;letter-spacing:-.4px;margin:0}
+dialog:has(#ghPanel,.pvPick,#pat) button{font:550 12px Inter,sans-serif;min-height:30px;border-radius:6px;box-shadow:none}
+dialog:has(#ghPanel,.pvPick,#pat) svg{height:16px;width:16px;flex:none}
+dialog:has(#ghPanel,.pvPick,#pat) button[aria-label=Close]{color:#b6b9c6;border:1px solid #34363d;padding:6px}
+dialog:has(#ghPanel,.pvPick,#pat) button[aria-label=Close]:hover{background:#393b41;color:white}
+#ghPanel,.pvPick{padding:18px 20px}
+#ghPanel{font-size:13px;line-height:1.5;color:#c5c8d1}
+#ghPanel .ghAccount,#ghPanel .ghManage,.ghSummary,.ghWarning,.ghActions,.ghAdvanced,.pvCaption,.pvPick footer,.pvSearch{display:flex;align-items:center;gap:10px}
+.ghAccount i,.pvPick section button i{display:grid;place-items:center;width:36px;height:36px;border-radius:9px;background:#292b32;color:#e4e6ee;flex:none}
+.ghAccount b,.ghSummary b{display:block;color:white;font-size:13px;overflow-wrap:anywhere}
+.ghAccount small{color:#84ddb7;font-size:11px}
+.ghAccount small:before{content:'●';font-size:8px;margin-right:5px}
+#ghOff{margin-left:auto;color:#b4b7c4}
+#ghOff:hover{color:#ff938c}
+#ghPanel .ghManage{justify-content:space-between;margin:10px 0 16px;border-bottom:1px solid #32343c;padding-bottom:10px}
+#ghPanel .ghManage :is(a,button){display:flex;align-items:center;gap:5px;font-size:12px;color:#c6c9d4}
+#ghPanel .ghManage :is(a,button):hover{color:var(--y)}
+#ghPanel .ghManage svg{width:13px}
+.ghDestination{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:10px}
+#ghPanel label{font-size:12px;margin:0;color:#c0c3ce;min-width:0;text-transform:none}
+#ghPanel select,dialog:has(#pat) :is(input,select){padding:10px;font:13px Inter,sans-serif;background:#101115;color:#f3f3f6;border:1px solid #3c3e47;border-radius:7px;width:100%;margin:7px 0 0}
+.ghSummary{padding:12px;background:#212228;border:1px solid #33353e;margin:16px 0 10px;border-radius:7px;font-size:11px}
+.ghSummary svg{color:var(--y)}
+#ghPanel p.ghWarning{align-items:start;color:#aeb1bd;font:12px/1.55 Inter,sans-serif;margin:12px 0 20px}
+.ghActions button{flex:1;padding:10px 5px;justify-content:center}
+.ghActions button:disabled{opacity:.45}
+#ghNotice:empty,.pvPick .pvEmpty:empty{display:none}
+#ghNotice:not(:empty){font:12px/1.55 Inter,sans-serif;padding:10px 14px;background:#26272d;border-radius:6px;margin:0 20px 15px;color:#e1e4ed}
+#ghNotice a{color:var(--y)}
+dialog button.ghAdvanced,.pvPick footer{justify-content:center;border-top:1px solid #313239;border-radius:0;background:#15161a;width:100%;padding:13px;color:#a5a9b5;font-size:11px}
+.ghConnect{text-align:center;padding:10px}
+#ghPanel .ghConnect>svg{height:32px;width:32px;color:var(--y)}
+.ghConnect h3{font-size:18px;color:white;margin:12px 0}
+dialog:has(#pat){padding:0 18px 18px}
+dialog:has(#pat)>.line:first-child{margin:0 -18px 15px}
+.pvPick{padding-bottom:0}
+.pvPick .pvSearch{border:1px solid #41434c;border-radius:8px;background:#101115;padding:0 12px;color:#acafbd}
+.pvPick .pvSearch:focus-within{border-color:#a29f52}
+.pvPick .pvSearch input{background:none;outline:0;border:none;margin:0;padding:12px 0;color:white;font-size:13px}
+.pvCaption{margin:18px 0 8px;justify-content:space-between;font-size:12px;font-weight:600}
+.pvCaption small{font-weight:400}
+.pvPick section{margin:0;max-height:47dvh}
+.pvPick section button{width:100%;gap:11px;padding:10px;display:flex;align-items:center;border:1px solid transparent}
+.pvPick section button:is(.current,:hover){background:#25262c;border-color:#3b3d45}
+.pvPick section button:is(.current,:hover) i{color:var(--y);background:#383826}
+.pvPick section button span{overflow:hidden}
+.pvPick section button b{display:block;font-size:13px}
+.pvPick section button small{font-weight:400;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;margin-top:5px}
+.pvPick section button>svg{color:#a6a9b4}
+.pvPick footer{margin:16px -20px 0;width:calc(100% + 40px)}
+.pvGuild .pvTop strong,.pvGuild #pvReset,.pvGuild #pvTrigger{display:flex;align-items:center;gap:7px}
+.pvGuild .pvTop strong{font:650 13px Inter,sans-serif;letter-spacing:0}
+.pvTop strong svg,.pvGuild #pvReset svg,.pvGuild #pvTrigger svg{width:14px;height:14px}
+.pvTop>span{border-left:1px solid #414248;padding-left:10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pvGuild #pvTrigger{justify-content:center;padding:9px}
+.pvRail b svg{width:25px}
+.pvGuild .pvMembers{background:#27282e}
+.pvGuild #pvPeople{margin-top:18px;border-top:1px solid #3b3e45}
+.pvGuild .pvChat{position:relative;min-height:0;background:#303136}
+.pvGuild .pvInvocation{font-size:13px;color:#b6bac3;display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:4px 0 -10px 18px;overflow-wrap:anywhere}
+.pvGuild .pvInvocation:before{content:'';width:12px;height:10px;border-left:2px solid #53555c;border-top:2px solid #53555c;border-radius:6px 0 0;align-self:end}
+.pvGuild .pvInvocation .pvAv{width:17px;height:17px;font-size:10px}
+.pvGuild .pvInvocation mark{font-weight:600;padding:2px 5px}
+.pvGuild #pvForm{overflow:visible;position:relative;max-height:none;flex:none}
+.pvGuild .pvComposer{background:#3c3e45;gap:5px;border:1px solid #484a52;border-radius:12px;padding:8px;overflow:auto;max-height:26dvh}
+.pvGuild .pvComposer:focus-within{border-color:#656879}
+.pvGuild #pvCmd{color:white;background:transparent;outline:0;flex:1;padding:5px;font-size:15px;font-weight:400;min-width:75px}
+.pvGuild #pvCmd.bound{background:#555d914f;color:#e0e4ff;flex:none;padding:5px 6px;min-width:4ch;max-width:75%;font-weight:600}
+.pvGuild #pvCmd::placeholder,.pvGuild #pvFields input::placeholder{color:#b4b8c2}
+.pvGuild #pvSlash{background:#c5c8d1;border-radius:50%;height:22px;width:22px;padding:0;font:bold 16px sans-serif;color:#373941;flex:none}
+.pvGuild #pvFields label{display:flex;gap:0;flex:1 1 130px;flex-wrap:nowrap;background:#26282e;overflow:hidden;border-radius:5px;min-width:115px}
+.pvGuild #pvFields label:focus-within{outline:1px solid #96a1ff}
+.pvGuild #pvFields label span{background:#555760;color:#fff;font:600 13px "Segoe UI",sans-serif;padding:6px 8px;min-width:0;max-width:55%;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pvGuild #pvFields label input{outline:0;border:0;background:transparent;min-width:0;flex:1;padding:6px 8px;font-size:14px}
+.pvGuild #pvFields label input[role=combobox]{color:#c0caff;font-weight:600}
+.pvGuild #pvClear{font-size:20px;line-height:20px;padding:3px 6px;color:#c3c5cc}
+.pvGuild #pvRun{background:transparent;color:#a7afff;margin:0 0 0 auto;border-left:1px solid #545760;border-radius:0;padding:4px 6px 4px 11px}
+.pvGuild #pvRun:hover{color:white}
+#pvChoices{position:absolute;bottom:calc(100% + 6px);left:15px;right:15px;max-height:min(292px,36dvh);overflow:auto;background:#24262c;border:1px solid #474950;z-index:3;padding:6px;border-radius:9px;box-shadow:0 8px 25px #0004}
+#pvChoices h4{margin:6px 8px 9px;overflow-wrap:anywhere}
+#pvChoices button{display:flex;align-items:center;gap:10px;padding:8px;width:100%;text-align:left}
+#pvChoices button:is(:hover,[aria-selected=true]){background:#40424c}
+#pvChoices i{border-radius:50%;display:grid;place-items:center;background:#55596e;color:#edf0ff;font-size:15px;font-weight:600;width:26px;height:26px;flex:none}
+#pvChoices b{font-weight:600}
+#pvHint{font-size:11px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+@media(max-width:500px){.ghDestination{grid-template-columns:1fr}.ghActions{flex-direction:column}.ghActions button{width:100%}.pvGuild #pvReset{font-size:0;gap:0}.pvGuild #pvFields label{flex-basis:100%;order:2}.pvGuild .pvTop label{font-size:10px}}
