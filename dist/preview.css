@@ -94,3 +94,5 @@ dialog:has(.pvGuild)::backdrop{background:#050509ce;backdrop-filter:blur(5px)}
 .pvGuild .pvV2 .tone3{background:#248046}
 .pvGuild .pvV2 .tone4{background:#b82b36}
 .pvGuild .pvV2 select{display:block;width:100%;margin-top:6px}
+
+.pvGuild .pvV2 figure{margin:8px 0}.pvGuild .pvV2 figure img{max-width:100%;max-height:330px;border-radius:8px}.pvGuild .pvLink{display:inline-flex;align-items:center;background:#50535b;color:white;border-radius:4px;padding:7px 12px;font-size:13px}.pvGuild .pvEmoji{width:1.25em;height:1.25em;vertical-align:middle;margin-right:3px}.pvGuild .pvEmbed .pvInline{display:inline-block;width:32%;vertical-align:top;margin-right:1%}.pvGuild .pvEmbed pre{background:#202126;border-radius:4px;white-space:pre-wrap;padding:6px;font:12px monospace}.pvGuild .pvEmbed a,.pvGuild .pvV2 figure a{color:#63bcff}.pvGuild .pvEmbed small .pvThumb{float:none;display:inline-block;width:18px;height:18px;vertical-align:middle;margin-right:5px}

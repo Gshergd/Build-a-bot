@@ -34,10 +34,11 @@ async function previewBot(){
    delete:async()=>{ch.posts.splice(ch.posts.indexOf(post),1);messages()},startThread:async({name})=>{channel(name);notice('Thread created: '+name)}}
  }
  function renderComponents(p){
-  return (p.components||[]).map(row=>row.type===1?{components:[row],accent_color:0x5865f2}:row).map(container=>'<section class="pvV2" style="border-color:#'+container.accent_color.toString(16).padStart(6,'0')+'">'+container.components.map(item=>{
+  return (p.components||[]).map(row=>row.type===1?{components:[row],accent_color:0x5865f2}:row).map(container=>'<section class="pvV2" style="border-color:#'+(container.accent_color??0x303136).toString(16).padStart(6,'0')+'">'+container.components.map(item=>{
    if(item.type===10)return '<div>'+format(item.content).replace(/^## (.*)/,'<strong>$1</strong>')+'</div>'
+   if(item.type===12)return item.items.map(({media,description})=>'<figure><img loading="lazy" referrerpolicy="no-referrer" alt="'+esc(description||'Media unavailable')+'" src="'+esc(media.url)+'"><figcaption><a target="_blank" rel="noopener noreferrer" href="'+esc(media.url)+'">Open media ↗</a></figcaption></figure>').join('')
    if(item.type===14)return '<hr>'
-   return item.components.map(b=>b.type===2?'<button data-pvc="'+esc(b.custom_id)+'" data-post="'+p.id+'" class="tone'+b.style+'">'+esc(b.label)+'</button>':'<select data-pvc="'+esc(b.custom_id)+'" data-post="'+p.id+'"><option value="">Choose…</option>'+b.options.map(opt=>'<option value="'+esc(opt.value)+'">'+esc(opt.label)+'</option>').join('')+'</select>').join('')
+   return item.components.map(b=>b.style===5?'<a class="pvLink" target="_blank" rel="noopener noreferrer" href="'+esc(b.url)+'">'+(b.emoji?emoji(b.emoji):'')+esc(b.label)+' ↗</a>':b.type===2?'<button data-pvc="'+esc(b.custom_id)+'" data-post="'+p.id+'" class="tone'+b.style+'">'+esc(b.label)+'</button>':'<select data-pvc="'+esc(b.custom_id)+'" data-post="'+p.id+'"><option value="">Choose…</option>'+b.options.map(opt=>'<option value="'+esc(opt.value)+'">'+esc(opt.label)+'</option>').join('')+'</select>').join('')
   }).join('')+'</section>').join('')
  }
  async function component(el){
@@ -90,6 +91,9 @@ async function previewBot(){
   setMinValue(v){this.min=v;return this}
   setMaxValue(v){this.max=v;return this}
   setMaxLength(v){this.maxLength=v;return this}
+  setContexts(){return this}
+  setIntegrationTypes(){return this}
+  setAutocomplete(){this.autocomplete=true;return this}
   setDMPermission(){return this}
   setDefaultMemberPermissions(){this.restricted=true;return this}
   addChannelTypes(...types){this.types=types;return this}
@@ -100,7 +104,7 @@ async function previewBot(){
  }
  class Client{
   constructor(){
-   this.user={tag:bot,id:'999'};this.guilds={cache:new Map([[guild.id,guild]])}
+   this.ws={ping:42};this.user={tag:bot,id:'999',displayAvatarURL:()=> 'preview-avatar:999'};this.guilds={cache:new Map([[guild.id,guild]])}
    this.application={commands:{set:async list=>commands.push(...list.flatMap(c=>c.children||[c]))}}
   }
   on(name,fn){if(!handlers.has(name))handlers.set(name,[]);handlers.get(name).push(fn)}
@@ -108,7 +112,7 @@ async function previewBot(){
  }
  const emit=async(name,...args)=>{for(const fn of handlers.get(name)||[])await fn(...args)}
  let clock=Date.now(),answer
- const adapter={closed:false,deadline:()=>!!$p('#pvExpiry')?.checked,
+ const adapter={closed:false,
   ask:()=>new Promise(resolve=>{
    const input=$p('#pvCmd')
    $p('#pvRun').disabled=false;$p('#pvFields').replaceChildren();input.classList.remove('bound');input.style.width='';input.disabled=false;input.value='';input.placeholder='Type an answer within 60 seconds';input.focus()
@@ -116,7 +120,7 @@ async function previewBot(){
    answer=content=>{clearTimeout(timeout);answer=null;input.value='';resolve(content?{content,delete:async()=>{}}:null)}
   }),log:{log(){},error:e=>notice('Bot error · '+(e.message||e))},load(path){
   if(path==='discord.js')return {Client,SlashCommandBuilder:Builder,PermissionFlagsBits:flags,ChannelType:{GuildText:0,GuildVoice:2,GuildAnnouncement:5,GuildCategory:4,GuildStageVoice:13,GuildForum:15},GatewayIntentBits:{}}
-  if(path==='node:fs')return {existsSync:()=>false,writeFileSync(){},renameSync(){}}
+  if(path==='node:fs')return {readFileSync:()=>'{}',writeFileSync(){},renameSync(){}}
   if(path==='./machine.js')return (client,graphs)=>wireMachines(client,graphs,adapter)
   if(path.startsWith('./packages/'))return catalog.find(d=>path==='./packages/'+d.key+'.js')?.run
   return JSON.parse(files[path.slice(2)])
@@ -185,7 +189,6 @@ async function previewBot(){
   for(const m of members.values())controls.querySelector('select').append(new Option(m.user.username,m.id))
   controls.querySelector('select').onchange=e=>{person=members.get(e.target.value);$p('aside footer b').textContent=person.user.username;sidebar();messages()}
   const used=model.machines.flatMap(c=>c.tracks.flatMap(t=>t.states.flatMap(s=>s.actions.map(a=>a.type))))
-  if(used.includes('Check expiry'))controls.insertAdjacentHTML('beforeend','<label><input id="pvExpiry" type="checkbox"> Active expiry date</label>')
   if(used.includes('Schedule task')){
    const step=document.createElement('button');step.textContent='Advance 60 seconds'
    step.onclick=()=>run(()=>adapter.tick(clock=Math.max(clock,Date.now())+60000))
@@ -232,11 +235,24 @@ async function previewBot(){
   $p('#pvTopic').textContent=active.topic||'Test server'
   $p('#pvPeople').innerHTML='<h4>Online — '+guild.memberCount+'</h4><div>'+avatar(bot,'app')+esc(bot)+' <em>APP</em></div>'+[...members.values()].map(m=>'<div title="ID '+m.id+'">'+avatar(m.user.username)+'<span>'+esc(m.nickname||m.user.username)+'<small>'+esc([...m.roles.cache.values()].map(r=>r.name).join(', '))+'</small></span></div>').join('')
  }
+ function emoji(e){
+  return e.id&&/^\d+$/.test(e.id)?'<img class="pvEmoji" alt=":'+esc(e.name)+':" src="https://cdn.discordapp.com/emojis/'+e.id+'.'+(e.animated?'gif':'webp')+'"> ':esc(e.name)+' '
+ }
  function format(text){
-  return esc(text).replace(/&lt;(#|@&amp;|@)(\d+)&gt;/g,(whole,k,id)=>{
+  return esc(text).replace(/&lt;(a?):(\w+):(\d+)&gt;/g,(_,a,name,id)=>emoji({id,name,animated:a})).replace(/&lt;(#|@&amp;|@)(\d+)&gt;/g,(whole,k,id)=>{
    const name=k==='#'?channels.get(id)?.name:k==='@'?members.get(id)?.user.username:roles.get(id)?.name
    return '<mark>'+k[0]+esc(name||id)+'</mark>'
-  }).replace(/&lt;t:(\d+):F&gt;/g,(_,t)=>new Date(+t*1000).toLocaleString()).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')
+  }).replace(/&lt;t:(\d+):F&gt;/g,(_,t)=>new Date(+t*1000).toLocaleString()).replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/^# (.+)$/gm,'<strong>$1</strong>').replace(/^-# (.+)$/gm,'<small>$1</small>')
+ }
+ function fieldText(value){
+  if(value.startsWith('\x60\x60\x60')&&value.endsWith('\x60\x60\x60')){
+   const code=value.slice(3,-3).replace(/^ansi\n/,'')
+   return '<pre>'+esc(code).replace(/\x1b\[1;33m(.*?)\x1b\[0m/g,'<b style="color:#f8cc57">$1</b>')+'</pre>'
+  }
+  return value.split(/(\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g).map(v=>{
+   const link=v.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/)
+   return link?'<a href="'+esc(link[2])+'" target="_blank" rel="noopener noreferrer">'+esc(link[1])+'</a>':format(v)
+  }).join('')
  }
  function media(url){
   if(!url)return ''
@@ -253,7 +269,7 @@ async function previewBot(){
    if(p.invocation)return '<div class="pvInvocation">'+avatar(p.sender)+'<b>'+esc(p.sender)+'</b> used <mark>'+esc(p.content)+'</mark></div>'
    const name=p.app?bot:p.sender||'You'
    return '<article>'+avatar(name,p.app?'app':'')+'<div><b>'+esc(name)+'</b>'+(p.app?' <em>APP</em>':'')+' <time>'+esc(p.time)+'</time><div>'+format(p.content||'')+'</div>'+
-    renderComponents(p)+(p.pinned?'📌 ':'')+(p.embeds||[]).map(e=>'<section class="pvEmbed" style="border-color:#'+(e.color||0).toString(16).padStart(6,'0')+'">'+media(e.thumbnail?.url)+(e.author?'<small>'+esc(e.author.name)+'</small>':'')+'<b>'+format(e.title||'')+'</b>'+format(e.description)+(e.fields||[]).map(f=>'<div><b>'+format(f.name)+'</b><br>'+format(f.value)+'</div>').join('')+media(e.image?.url)+'<small>'+esc(e.footer?.text||'')+(e.timestamp?(e.footer?.text?' · ':'')+esc(p.time):'')+'</small></section>').join('')+
+    renderComponents(p)+(p.pinned?'📌 ':'')+(p.embeds||[]).map(e=>'<section class="pvEmbed" style="border-color:#'+(e.color||0).toString(16).padStart(6,'0')+'">'+media(e.thumbnail?.url)+(e.author?'<small>'+esc(e.author.name)+'</small>':'')+'<b>'+format(e.title||'')+'</b>'+format(e.description)+(e.fields||[]).map(f=>'<div class="pvEmbedField '+(f.inline?'pvInline':'')+'"><b>'+format(f.name)+'</b><br>'+fieldText(f.value)+'</div>').join('')+media(e.image?.url)+'<small>'+(e.footer?.icon_url?media(e.footer.icon_url):'')+esc(e.footer?.text||'')+(e.timestamp?(e.footer?.text?' · ':'')+esc(p.time):'')+'</small></section>').join('')+
     (p.privateReply?'<small>Only you can see this</small>':'')+(p.reaction?'<mark>'+esc(p.reaction)+' 1</mark>':'')+'</div></article>'
   }).join('')
   log.scrollTop=log.scrollHeight
@@ -299,6 +315,10 @@ async function previewBot(){
   })
  }
  function optionList(f){
+  if(f.autocomplete){
+   const field=model.machines.find(c=>c.name===chosen.name).tracks[0].states[0].actions.find(a=>!a.disabled&&a.type==='Get field'&&a.field===f.name)
+   return Object.keys(studioFormats().catalog(field).variants).map(value=>({value,label:value,icon:'›'}))
+  }
   const items=f.choices||{
    Channel:[...channels.values()].filter(c=>!c.dm&&(!f.types||f.types.includes(c.type))).map(c=>[c.id,'#'+c.name]),
    Role:[...roles.values()].map(r=>[r.id,'@'+r.name]),
@@ -333,13 +353,13 @@ async function previewBot(){
     el.setAttribute('role','combobox');el.setAttribute('aria-controls','pvChoices');el.setAttribute('aria-expanded','false')
     const show=()=>{
      const q=el.dataset.id?'':el.value.replace(/^[@#]/,'').toLowerCase()
-     offer(el,f.name+' · '+f.description,optionList(f).filter(o=>o.label.toLowerCase().includes(q)),item=>{
+     offer(el,f.name+' · '+f.description,optionList(f).filter(o=>o.label.toLowerCase().includes(q)).slice(0,f.autocomplete?25:undefined),item=>{
       el.value=item.label;el.dataset.id=item.value;el.setCustomValidity('');hideChoices();focusNext(el)
      })
     }
     el.onfocus=()=>{el.select();show()}
     el.onclick=show
-    el.oninput=()=>{delete el.dataset.id;el.setCustomValidity(el.value?'Select a value from the list.':'');show()}
+    el.oninput=()=>{delete el.dataset.id;el.setCustomValidity(!f.autocomplete&&el.value?'Select a value from the list.':'');show()}
    }else{
     el.type=f.kind==='String'?'text':'number';el.placeholder=f.description
     if(f.kind==='Number')el.step='any'
@@ -428,7 +448,7 @@ async function previewBot(){
    isChatInputCommand:()=>true,inCachedGuild:()=>true,memberPermissions:access,
    options:{getSubcommand:()=>chosen.name.split(" ")[1],get:k=>args.get(k),getString:value,getInteger:value,getChannel:k=>args.get(k)?.channel,getRole:k=>args.get(k)?.role,getUser:k=>args.get(k)?.user},
    async deferReply(o){this.deferred=true;this.hidden=o.flags===64},
-   async reply(p){this.replied=true;return send(ch,p,this.hidden||p.flags===64)},
+   async reply(p){this.replied=true;return send(ch,p,this.hidden||!!(p.flags&64))},
    async editReply(p){return this.reply(p)},async followUp(p){return this.reply(p)}}
   history(ch,{invocation:true,sender:person.user.username,content:parts.join(' ')})
   await emit('interactionCreate',interaction)

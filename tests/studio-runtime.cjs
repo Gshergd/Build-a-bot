@@ -23,7 +23,7 @@ class Builder{
 function setup(graphs,storage={}){
   const files=generate({name:'Example',machines:graphs,flows:{}})
   const wire=vm.runInNewContext(files['machine.js'],{module:{},console})
-  const client=new EventEmitter(),posts=[],errors=[]
+  const client=new EventEmitter(),posts=[],errors=[],warnings=[]
   const guild={id:'12',memberCount:5,channels:{cache:new Map()}}
   const channel={id:'21',name:'general',send:async body=>{
     posts.push(body)
@@ -33,10 +33,10 @@ function setup(graphs,storage={}){
   client.guilds={cache:new Map([[guild.id,guild]])}
   client.user={id:'42'}
   const disk={
-    existsSync:()=>!!storage.json,readFileSync:()=>storage.json,
-    writeFileSync:(_,json)=>storage.json=json,renameSync(){}
+    existsSync:()=>!!storage.json,readFileSync:()=>storage.json??"{}",
+    writeFileSync:storage.writeFileSync||((_,json)=>storage.json=json),renameSync(){}
   }
-  const adapter={load:k=>k==='node:fs'?disk:{SlashCommandBuilder:Builder},log:{error:e=>errors.push(e)}}
+  const adapter={load:k=>k==='node:fs'?disk:{SlashCommandBuilder:Builder},log:{error:e=>errors.push(e),warn:w=>warnings.push(w)}}
   const commands=wire(client,JSON.parse(files['machines.json']),adapter)
   async function emit(event,data){
     for(const fn of client.listeners(event))await fn(data)
@@ -51,7 +51,7 @@ function setup(graphs,storage={}){
     async reply(body){this.replied=true;return channel.send(body)},
     async followUp(body){return this.reply(body)},async editReply(body){return this.reply(body)}
   })
-  return {invoke,emit,posts,guild,channel,commands,adapter,errors}
+  return {invoke,emit,posts,guild,channel,commands,adapter,errors,warnings}
 }
 test('subcommands register together with independent fields and server values',async()=>{
   const field=(field,kind)=>({type:'Get field',field,kind,variable:field+'Value',scope:'Global',required:true,channelType:'Any'})
@@ -127,22 +127,16 @@ test('server statistics cover members, bans, presence, and roles',async()=>{
   await env.invoke('metrics')
   assert.deepEqual(env.posts.map(p=>Number(p.content)),Object.values(metrics))
 })
-test('expiry branch and interactive embed collect numbered answers',async()=>{
+test('interactive embed collects numbered answers',async()=>{
   const menu={type:'Send embed',title:'Choose',message:'Select a field',buttons:'Edit | edit | Primary',color:'#123456',handler:'Input',reply:true,lifetime:'300'}
   const prompt={type:'Ask for input',message:'Choose 1 or 2',items:'first\nsecond',variable:'response',max:'80',remove:true}
-  const g=graph('settings',[{type:'Check expiry'}],track('Input',gate('Panel interaction'),prompt,say('{response}')))
-  g.tracks[0].states[0].ports=[{key:'true',target:'active'},{key:'false',target:'expired'}]
-  g.tracks[0].states.push({id:'active',actions:[menu]},{id:'expired',actions:[say('Expired')]})
+  const g=graph('settings',[menu],track('Input',gate('Panel interaction'),prompt,say('{response}')))
   const env=setup([g])
-  env.adapter.deadline=()=>false
   await env.invoke('settings')
-  assert.equal(env.posts[0].content,'Expired')
-  env.adapter.deadline=()=>true
-  await env.invoke('settings')
-  assert.equal(env.posts[1].components[0].components[0].custom_id,'edit')
+  assert.equal(env.posts[0].components[0].components[0].custom_id,'edit')
   let deleted=false
   env.adapter.ask=async()=>({content:'2',delete:async()=>{deleted=true}})
-  await env.invoke('',{},'7','2','edit')
+  await env.invoke('',{},'7','1','edit')
   assert.ok(deleted)
   assert.equal(env.posts.at(-1).content,'second')
 })
@@ -179,3 +173,43 @@ test('editor checks Discord name, option, description, choice and aggregate limi
 })
 
 
+
+test('welcome settings stay in memory on a read-only host and never require a database',async()=>{
+  const field={type:'Get field',kind:'String',field:'text',variable:'Greeting',required:true,scope:'Global'}
+  const graphs=[graph('welcome setup',[field]),graph('welcome test',[say('{user}, {Greeting}')])]
+  const files=generate({name:'Example',flows:{},machines:graphs})
+  assert.deepEqual(Object.keys(JSON.parse(files['package.json']).dependencies),['discord.js'])
+  assert.doesNotMatch(Object.values(files).join('\n'),/mongodb|MONGO_URL|TASK_DATABASE/i)
+  assert.match(files['README.md'],/BOT_STORAGE=memory/)
+  const storage={writeFileSync(){throw Object.assign(Error('Read only'),{code:'EROFS'})}}
+  const env=setup(graphs,storage)
+  await env.invoke('welcome setup',{text:{value:'hello'}})
+  await env.invoke('welcome setup',{text:{value:'welcome back'}})
+  await env.invoke('welcome test',{},'8')
+  assert.equal(env.posts.at(-1).content,'<@8>, welcome back')
+  assert.equal(env.warnings.length,1)
+  assert.match(env.warnings[0],/EROFS/)
+  assert.equal(storage.json,undefined)
+})
+test('memory-only mode bypasses files and a broken snapshot is never overwritten',()=>{
+  for(const memory of [true,false]){
+    const env=memory?{BOT_STORAGE:'memory'}:{}
+    const {botState}=vm.runInNewContext(source+'\n;({botState})',{process:{env}})
+    let reads=0,warnings=0
+    const state=botState({readFileSync(){reads++;return '{'},writeFileSync(){assert.fail('unexpected write')}},{warn(){warnings++}},'globals.json')
+    state.data.example=7
+    state.persist()
+    assert.equal(state.data.example,7)
+    assert.equal(reads,Number(!memory))
+    assert.equal(warnings,Number(!memory))
+  }
+})
+test('welcome settings recover across a restart when file snapshots are writable',async()=>{
+  const field={type:'Get field',kind:'Channel',field:'channel',variable:'Destination',channelType:'Any',required:true,scope:'Global'}
+  const graphs=[graph('welcome setup',[field]),graph('welcome test',[say('{Destination}')])]
+  const disk={}
+  await setup(graphs,disk).invoke('welcome setup',{channel:{value:'21',channel:true}})
+  const restored=setup(graphs,disk)
+  await restored.invoke('welcome test')
+  assert.equal(restored.posts.at(-1).content,'<#21>')
+})

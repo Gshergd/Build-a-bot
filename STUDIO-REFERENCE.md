@@ -1,6 +1,6 @@
 # Studio actions and lookouts
 
-Studio includes 55 actions, 61 configurable Discord events and four automatic lookout types.
+Studio includes 54 actions, 61 configurable Discord events and four automatic lookout types.
 
 ## Slash commands and subcommands
 
@@ -30,11 +30,10 @@ In a subfunction, open **Get lookout**. The following triggers work without **Se
 ## Recurring server updates
 
 1. Restrict the command to Manage Channels. Use **Get field** for an optional prefix, metric and role. **Server statistic** lists the available metric keys. Use a placeholder to choose a metric at runtime.
-2. For an optional expiry check, configure **Check expiry** with the database, collection and date field. It looks up the current guild ID as a string and follows true or false according to the date. Use a host-side `MONGO_URL`. Preview has an **Active expiry date** switch and never contacts MongoDB.
-3. For interactive configuration, bind an embed with buttons to **Panel interaction**. Compare `{customId}` to each button ID. Use **Ask for input** and **Update record** to save answers keyed by message ID and field. Read them back on submit.
-4. Use **Create voice channel** and save its output as **Destination**. Add **Schedule task** with key `{Destination}`, interval `60` and capture list `Destination, Prefix, Metric, Filter`. Use your actual variable names. Each key has an independent schedule.
-5. In its **Scheduled task** subfunction, run **Server statistic** with metric `{Metric}`, role filter `{Filter}` and local output **Total**. Use **Rename channel** on `{Destination}` with `{Prefix}: {Total}`. Unchanged names skip Discord edits. **Run tasks** requests an early refresh. **Cancel task** stops one key. **Delete channel** is a separate action that permanently removes its target.
-6. Use one worker and persistent storage. Tasks use `globals.json` by default. Setting both `TASK_DATABASE` and `MONGO_URL` uses a dedicated MongoDB collection named `studio_tasks` for schedule recovery. This does not import existing Python bot documents. Other variables and panel bindings still use the local file. Preview can advance the scheduler by 60 seconds.
+2. For interactive configuration, bind an embed with buttons to **Panel interaction**. Compare `{customId}` to each button ID. Use **Ask for input** and **Update record** to save answers keyed by message ID and field. Read them back on submit.
+3. Use **Create voice channel** and save its output as **Destination**. Add **Schedule task** with key `{Destination}`, interval `60` and capture list `Destination, Prefix, Metric, Filter`. Use your actual variable names. Each key has an independent schedule.
+4. In its **Scheduled task** subfunction, run **Server statistic** with metric `{Metric}`, role filter `{Filter}` and local output **Total**. Use **Rename channel** on `{Destination}` with `{Prefix}: {Total}`. Unchanged names skip Discord edits. **Run tasks** requests an early refresh. **Cancel task** stops one key. **Delete channel** is a separate action that permanently removes its target.
+5. Use one worker. No database is required. Settings, records and tasks live in memory. Writable local JSON files restore them on restart. On read-only hosts, or with `BOT_STORAGE=memory`, expect to configure the bot again after a restart. Preview can advance the scheduler by 60 seconds.
 
 Server statistics require the Server Members and Presence intents. Bans require the bot's Ban Members permission. Discord rate limits can delay updates. Use a dedicated test guild before deployment.
 

@@ -253,8 +253,9 @@ function inspector(s){
  const choices={answerType:['Text','Role mention'],mode:['Add','Read','Write'],channelType:['Any','Text','Voice','Category','Forum','Announcement','Stage'],permission:accessFlags,operation:['Add','Subtract','Multiply','Divide','Remainder'],format:['Uppercase','Lowercase','Trim','Length'],kind:['Channel','Role','User','String','Integer','Number','Boolean'],operator:['equals','differs','contains','greater','less']}
  const t=branch()
  command().eventsOnly??=false
+ command().allowDM??=false;command().userInstall??=false;command().immediate??=false
  if(!ti)t.commandVariable??='on command given'
- const entry=!si&&!ti?'<section class="inspectBlock"><h4>Command</h4><details class="act" ontoggle="rememberFold(this)" '+(command().collapsed?'':'open')+'><summary>Create command</summary>'+inputFSM(command(),'name','Command')+inputFSM(command(),'description')+inputFSM(command(),'admin','Admin only')+inputFSM(command(),'private','Ephemeral reply')+inputFSM(command(),'eventsOnly','Events only')+permissionPanel(command())+inputFSM(t,'commandVariable','On command given → variable')+'</details></section>':''
+ const entry=!si&&!ti?'<section class="inspectBlock"><h4>Command</h4><details class="act" ontoggle="rememberFold(this)" '+(command().collapsed?'':'open')+'><summary>Create command</summary>'+inputFSM(command(),'name','Command')+inputFSM(command(),'description')+inputFSM(command(),'admin','Admin only')+inputFSM(command(),'private','Ephemeral reply')+inputFSM(command(),'eventsOnly','Events only')+inputFSM(command(),'allowDM','Allow DMs')+inputFSM(command(),'userInstall','User install')+inputFSM(command(),'immediate','Reply immediately')+permissionPanel(command())+inputFSM(t,'commandVariable','On command given → variable')+'</details></section>':''
  const actions=s.actions.map((a,i)=>actionRow(a,i,choices)).join('')
  return inspectTabs()+'<div role="tabpanel" id="panel-actions" aria-labelledby="tab-actions" '+(inspectorPage==='actions'?'':'hidden')+'>'+entry+
  '<section class="inspectBlock"><div class="inspectHead"><h4>Actions</h4><small>'+(!ti&&!si?activeFields(command()).length+' / 25 fields · ':'')+s.actions.length+'</small></div>'+(actions||'<small>No actions yet.</small>')+'</section>'+
@@ -386,6 +387,10 @@ function availableVars(defined=false,placeholders=false){
   }))vars.set(key,description)
  }
  if(!branch())return vars
+ if(!defined)for(const key of builtins.slice(0,7))vars.set(key,'Bot statistic')
+ for(const a of branch().states[0].actions)if(!a.disabled&&a.type==='Get field'&&a.variable&&a.choices?.trim().startsWith('{')){
+  try{for(const group of Object.values(studioFormats().catalog(a).variants))for(const record of group)for(const key of Object.keys(record))vars.set(a.variable+'.'+key,'Selected record')}catch{}
+ }
  if(!defined)vars.set('lastMessageId','Message ID from the last send or reply in this run.')
  if(ti){
   const gate=branch().states[0].actions[0]
@@ -484,7 +489,7 @@ function actionRow(a,i,choices){
   'Get lookout':{user:'Event outputs'},
   'Create role':{variable:'Output'},'Create channel':{variable:'Output'}
  }
- const notes={items:a.type==='Ask for input'?'Optional. One value per line maps numbered answers to values.':'Separate choices with |.',handler:'Choose a subfunction with Panel interaction or Scheduled task as its lookout.',capture:'Comma-separated variable names, without braces.',metric:'Use a metric key or a {variable}.',buttons:'Each line: Label | ID | Primary, Secondary, Success or Danger',fields:'Each line: Name | Value | inline',options:'Each line: Label | Value',choices:'One choice per line',filterId:'Match a component ID. Empty matches all.'}
+ const notes={message:a.type==='Send components V2'?'Use --- on its own line for a divider and ![](URL) for a gallery.':'',items:a.type==='Ask for input'?'Optional. One value per line maps numbered answers to values.':'Separate choices with |.',handler:'Choose a subfunction with Panel interaction or Scheduled task as its lookout.',capture:'Comma-separated variable names, without braces.',metric:'Use a metric key or a {variable}.',buttons:'Each line: Label | ID | Primary, Secondary, Success or Danger. For links use Label | URL | Link | Emoji',fields:'Name | Value | inline per line, or a JSON object with fields, color and footerIcon.',options:'Each line: Label | Value',choices:'One choice per line, or a JSON variants catalog for autocomplete.',filterId:'Match a component ID. Empty matches all.'}
  const body=actionFields(a).map(k=>
   (sections[a.type]?.[k]?'<h5>'+sections[a.type][k]+'</h5>':'')+inputFSM(a,k,k,k==='event'?Object.entries(watches):k==='handler'?[['','None'],...command().tracks.slice(1).map(t=>[t.name,t.name])]:choices[k]?.map(n=>[n,n]))+(k==='variable'?fieldToken(a):'')+(notes[k]?'<small class="fieldNote">'+notes[k]+'</small>':'')).join('')
  return '<details class="act" data-action="'+i+'" ontoggle="rememberFold(this)" '+(a.collapsed?'':'open')+'>'+header.replace('<summary ','<summary draggable="'+!fixed+'" ')+body+'</details>'
@@ -536,7 +541,7 @@ function setupInspector(details){
  }
  details.ondragend=()=>{clear();source=null}
 }
-const builtins=['taskKey','lastMessageId','user','username','userId','channel','server','count','timestamp','inviter','avatar','message','role','emoji']
+const builtins=['botAvatar','guildCount','totalUsers','commandCount','latency','totalPing','uptime','taskKey','lastMessageId','user','username','userId','channel','server','count','timestamp','inviter','avatar','message','role','emoji']
 const transitions=['finished','true','false']
 const allTracks=()=>machines().flatMap(c=>c.tracks)
 function definitions(){

@@ -49,7 +49,6 @@ const newActions={
  'Schedule task':[{handler:'',taskKey:'',seconds:'60',capture:''},'Repeat a Scheduled task subfunction. Capture a comma-separated list of variable names for this key. Minimum 60 seconds.'],
  'Run tasks':[{handler:''},'Run a scheduled subfunction now for each saved key in this server.'],
  'Cancel task':[{handler:'',taskKey:'{taskKey}'},'Stop a repeating task by handler and key.'],
- 'Check expiry':[{database:'',collection:'',property:''},'Branch on a MongoDB date for this server ID. Set MONGO_URL on the host. Accepts ISO and DD/MM/YYYY.'],
  'Delete channel':[{channel:''},'Delete a selected channel. Requires Manage Channels.'],
 
 
@@ -81,7 +80,7 @@ const newActions={
 for(const [type,[data,hint]] of Object.entries(newActions)){actions[type]=data;actionHints[type]=hint}
 Object.assign(actions['Get field'],{channelType:'Any',choices:'',fallback:''})
 Object.assign(actions['Set lookout'],{filterId:''})
-Object.assign(actions['Send embed'],{reply:false,fields:''})
+Object.assign(actions['Send embed'],{footerIcon:'',reply:false,fields:''})
 Object.assign(actions['Send message'],{reply:false})
 const directGates={'Incoming message':'messageCreate','Direct bot mention':'messageCreate','Panel interaction':'buttonClick','Scheduled task':'scheduled'}
 const gateEvent=gate=>Object.hasOwn(directGates,gate?.lookout)?directGates[gate.lookout]:allActions().find(x=>x.type==='Set lookout'&&x.lookout===gate?.lookout)?.event
@@ -90,7 +89,7 @@ Object.assign(actions['Send components V2'],panelFields)
 Object.assign(actions['Send embed'],{buttons:'',...panelFields})
 Object.assign(fieldNames,{handler:'Subfunction',ownerOnly:'Only opener',denied:'Denied reply',lifetime:'Expiry (sec)',recordKey:'Record key',taskKey:'Task key',roleFilter:'Role filter',capture:'Save variables'})
 const actionCategories={
- 'Data and automation':['Update record','Server statistic','Check expiry','Schedule task','Cancel task','Run tasks','Ask for input','Delete channel'],
+ 'Data and automation':['Update record','Server statistic','Schedule task','Cancel task','Run tasks','Ask for input','Delete channel'],
  'Inputs and lookouts':['Get field','Set lookout','Get lookout','Disable lookout'],
  'Messages and components':['Say','Send message','Send embed','Send components V2','Direct message','Edit message','Delete message','Pin message','Unpin message','React to message','Typing indicator'],
  'Channels and voice':['Create channel','Rename channel','Set topic','Slowmode','Create thread','Create voice channel','Move member','Disconnect member','Server mute','Server deafen'],
@@ -162,7 +161,7 @@ function actionProblem(c,a,main,t){
  }
  if(a.type==='Server statistic'&&!metricKeys.includes(a.metric)&&!/^\{[^{}]+\}$/.test(a.metric))return 'Choose a server statistic.'
  if(a.type==='Schedule task'&&(!/^\d+$/.test(a.seconds)||+a.seconds<60||!a.taskKey.trim()))return 'Provide a task key and at least 60 seconds.'
- if(a.type==='Check expiry'&&(!a.database||!a.collection||!a.property))return 'Choose a database, collection and date property.'
+ if(a.type==='Check expiry')return 'Remove this retired check and reconnect its branches.'
  if(a.type==='Update record'&&(!a.collection.trim()||!a.recordKey.trim()))return 'Supply a collection and record key.'
  if(a.type==='Ask for input'&&(!/^\d+$/.test(a.max)||+a.max<1||+a.max>2000))return 'Set the answer limit between 1 and 2,000.'
  if(a.type==='Ask for input'&&!main&&!panel)return 'Prompts require an interaction.'
@@ -239,9 +238,11 @@ function pathIssue(name,list=machines(),self){
  if(new Set([...list.filter(x=>x!==self).map(x=>x.name.split(' ')[0]),root]).size>100)return commandCap
 }
 function commandIssue(c){
+ if((c.allowDM||c.userInstall)&&(c.admin||c.permissions?.length))return 'Remove server permission requirements before enabling private contexts.'
  const path=pathIssue(c.name,machines(),c)
  if(path)return path
  const root=c.name.split(' ')[0],family=machines().filter(x=>x.name.split(' ')[0]===root)
+ if(family.some(x=>!!x.allowDM!==!!c.allowDM||!!x.userInstall!==!!c.userInstall))return 'Use matching installation and DM settings for all subcommands.'
  let size=c.name.includes(' ')?2*root.length:0
  for(const item of family){
   const error=checkFields(item)
@@ -263,6 +264,10 @@ function checkFields(c){
   if(!desc.trim()||desc.length>100)return label+' needs a description of 1-100 characters or a valid default.'
   size+=name.length+desc.length
   if(o.kind==='String'){
+   if(o.choices?.trim().startsWith('{')){
+    try{studioFormats().catalog(o)}catch(e){return e.message}
+    continue
+   }
    const choices=(o.choices||'').split('\n').map(v=>v.trim()).filter(Boolean)
    if(choices.length>25||choices.some(v=>v.length>100)||new Set(choices).size!==choices.length)return label+' allows 25 distinct choices of up to 100 characters each.'
    size+=choices.reduce((n,v)=>n+2*v.length,0)
